@@ -48,7 +48,7 @@ Repo layout (`github.com/ApolloF/syncer-server`): `cmd/syncer-server` (serve, he
 Data folder (`SYNCER_DATA`, default `/data`; a local filesystem, not NFS or SMB):
 ```
 syncer-server.db (+ -wal, -shm)          the index, schema below
-db-backups/syncer-server-<yyyymmdd>.db   nightly VACUUM INTO, 7 kept
+db-backups/syncer-server-<yyyymmdd>.db   nightly VACUUM INTO, 7 kept; a day's copy is never replaced, none before the first user
 security.log                             append-only, fsynced: pc-removed, user-removed, password-changed
 libraries/<userId>/blobs/<aa>/<sha256>   file content; temp, fsync, rename, fsync dir; mode 0600; healing rewrites the same bytes
 libraries/<userId>/manifests/<gameKey>/<snapshotId>.json   gameKey = first 32 hex of sha256(game id); snapshotId = <yyyymmddThhmmssZ>-<8 hex>

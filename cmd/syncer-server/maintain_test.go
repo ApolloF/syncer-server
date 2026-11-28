@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -35,13 +36,39 @@ func TestMaintainCopiesDailyAndScrubsWeekly(t *testing.T) {
 
 	m.tick(ctx)
 	first, err := scrub.LastRun(ctx, idx)
-	if err != nil || !first.Equal(now) || copies() != 1 {
-		t.Fatalf("first tick: scrub %v (%v), %d copies", first, err, copies())
+	if err != nil || !first.Equal(now) || copies() != 0 {
+		t.Fatalf("first tick: scrub %v (%v), %d copies before any user", first, err, copies())
+	}
+	if _, err := idx.ExecContext(ctx, `INSERT INTO users (id, name, role, quota_bytes, created) VALUES ('u1', 'ann', 'admin', 1, 1)`); err != nil {
+		t.Fatal(err)
 	}
 	now = now.Add(time.Hour)
 	m.tick(ctx)
 	if last, _ := scrub.LastRun(ctx, idx); !last.Equal(first) || copies() != 1 {
-		t.Fatalf("same day: scrub %v, %d copies", last, copies())
+		t.Fatalf("after setup: scrub %v, %d copies", last, copies())
+	}
+	todays := filepath.Join(dir, blobstore.DBBackupsDir, "syncer-server-20261128.db")
+	before, err := os.ReadFile(todays)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A restart the same day, after the users were lost, keeps the copy.
+	if _, err := idx.ExecContext(ctx, `DELETE FROM users`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := idx.ExecContext(ctx, `INSERT INTO users (id, name, role, quota_bytes, created) VALUES ('u2', 'bob', 'admin', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	restarted := m
+	restarted.copiedOn = ""
+	now = now.Add(time.Hour)
+	restarted.tick(ctx)
+	if after, err := os.ReadFile(todays); err != nil || !bytes.Equal(before, after) || copies() != 1 {
+		t.Fatalf("restart the same day changed the copy (%v), %d copies", err, copies())
+	}
+	if restarted.copiedOn != "20261128" {
+		t.Fatalf("copiedOn %q after keeping the copy", restarted.copiedOn)
 	}
 	now = now.Add(24 * time.Hour)
 	m.tick(ctx)
