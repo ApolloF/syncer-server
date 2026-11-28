@@ -433,3 +433,45 @@ func (s *Store) remove(rel string) error {
 	}
 	return syncDir(filepath.Dir(p))
 }
+
+// Manifests calls fn for every stored manifest with its user, game key and
+// snapshot id, in name order. Names that have no place in the layout are
+// skipped; VerifyFiles reports them.
+func (s *Store) Manifests(fn func(user, gameKey, snapshotID string) error) error {
+	users, err := os.ReadDir(filepath.Join(s.dir, librariesDir))
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		if !u.IsDir() || !idRe.MatchString(u.Name()) {
+			continue
+		}
+		mdir := filepath.Join(s.dir, librariesDir, u.Name(), "manifests")
+		games, err := os.ReadDir(mdir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		for _, g := range games {
+			if !g.IsDir() || !gameKeyRe.MatchString(g.Name()) {
+				continue
+			}
+			files, err := os.ReadDir(filepath.Join(mdir, g.Name()))
+			if err != nil {
+				return err
+			}
+			for _, f := range files {
+				id, ok := strings.CutSuffix(f.Name(), ".json")
+				if !ok || !f.Type().IsRegular() || !ValidSnapshotID(id) {
+					continue
+				}
+				if err := fn(u.Name(), g.Name(), id); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
