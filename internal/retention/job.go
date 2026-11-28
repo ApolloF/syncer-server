@@ -610,3 +610,7 @@ func setMeta(ctx context.Context, tx *sql.Tx, key string, v int64) error {
 		key, strconv.FormatInt(v, 10))
 	return err
 }
+
+// LastRun is the clock's time of the last complete run, zero when there
+// was none. The Status page shows it.
+func (j *Job) LastRun(ctx context.Context) (time.Time, error) { return j.meta(ctx, metaRanAt) }

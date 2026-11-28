@@ -1,0 +1,14 @@
+{{define "content"}}{{with .Data}}
+<section class="card kv narrow">
+  <h1>Set up this server</h1>
+  <p class="muted">Make the first user. It is the admin, who can add more users later. The setup token is in the server's log from its start, unless you set <span class="mono">SYNCER_SETUP_TOKEN</span>.</p>
+  <form method="post" action="/setup" class="kv">
+    {{template "csrf" $}}
+    <div><label for="token">Setup token</label><input id="token" name="token" type="password" autocomplete="off" required></div>
+    <div><label for="name">Your user name</label><input id="name" name="name" type="text" autocomplete="username" value="{{.Name}}" maxlength="64" required></div>
+    <div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="10" required aria-describedby="pwhelp"><p id="pwhelp" class="faint small">At least 10 characters.</p></div>
+    <div><label for="again">Password again</label><input id="again" name="again" type="password" autocomplete="new-password" minlength="10" required></div>
+    <div class="row end"><button class="btn primary" type="submit">Set up</button></div>
+  </form>
+</section>
+{{end}}{{end}}

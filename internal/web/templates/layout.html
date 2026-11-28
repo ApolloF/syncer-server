@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Syncer Server</title>
+<link rel="stylesheet" href="{{.CSS}}">
+</head>
+<body>
+<header class="top">
+  <span class="brand">Syncer Server</span>
+  {{- with .Session}}
+  <form method="post" action="/signout" class="row">
+    {{template "csrf" $}}
+    <span class="muted small">{{.UserName}}</span>
+    <button class="btn ghost sm" type="submit">Sign out</button>
+  </form>
+  {{- end}}
+</header>
+{{- if .Session}}
+<nav class="tabs" aria-label="Sections">
+  <a href="/games"{{if eq .Tab "games"}} aria-current="page"{{end}}>Games</a>
+  <a href="/pcs"{{if eq .Tab "pcs"}} aria-current="page"{{end}}>PCs</a>
+  <a href="/trash"{{if eq .Tab "trash"}} aria-current="page"{{end}}>Trash</a>
+  <a href="/settings"{{if eq .Tab "settings"}} aria-current="page"{{end}}>Settings</a>
+  {{- if eq .Session.Role "admin"}}
+  <a href="/users"{{if eq .Tab "users"}} aria-current="page"{{end}}>Users</a>
+  {{- end}}
+  <a href="/status"{{if eq .Tab "status"}} aria-current="page"{{end}}>Status</a>
+</nav>
+{{- end}}
+<main>
+{{- if .Notice}}
+<p class="notice" role="status">{{.Notice}}</p>
+{{- end}}
+{{- if .Error}}
+<p class="error" role="alert">{{.Error}}</p>
+{{- end}}
+{{template "content" .}}
+</main>
+</body>
+</html>
+{{define "csrf"}}{{with .Session}}<input type="hidden" name="csrf" value="{{.FormToken}}">{{end}}{{end}}
