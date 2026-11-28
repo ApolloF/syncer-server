@@ -3,9 +3,13 @@ package web
 import (
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/ApolloF/syncer-server/internal/api"
 	"github.com/ApolloF/syncer-server/internal/auth"
+	"github.com/ApolloF/syncer-server/internal/library"
+	"github.com/ApolloF/syncer-server/protocol"
 )
 
 // The pages that sign a browser in: Setup, Sign in (and its invite form)
@@ -162,8 +166,36 @@ func (w *Web) settingsPage(rw http.ResponseWriter, r *http.Request, sess *auth.S
 	w.renderSettings(rw, r, sess, http.StatusOK, "")
 }
 
+type settingsData struct {
+	KeepDays, MinDays, MaxDays int
+}
+
 func (w *Web) renderSettings(rw http.ResponseWriter, r *http.Request, sess *auth.Session, status int, errMsg string) {
-	w.render(rw, r, status, "settings", view{Title: "Settings", Tab: "settings", Session: sess, Error: errMsg})
+	info, err := w.lib.Info(r.Context(), caller(sess))
+	if err != nil {
+		w.fail(rw, r, sess, err)
+		return
+	}
+	d := settingsData{KeepDays: info.Retention.KeepDays, MinDays: library.MinKeepDays, MaxDays: library.MaxKeepDays}
+	w.render(rw, r, status, "settings", view{Title: "Settings", Tab: "settings", Session: sess, Error: errMsg, Data: d})
+}
+
+func (w *Web) setRetention(rw http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	days, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("days")))
+	if err != nil {
+		days = -1
+	}
+	err = w.lib.SetKeepDays(r.Context(), caller(sess), days)
+	var pe *protocol.Error
+	if errors.As(err, &pe) && pe.Code == protocol.CodeInvalid {
+		w.renderSettings(rw, r, sess, http.StatusBadRequest, sentence(pe.Message))
+		return
+	}
+	if err != nil {
+		w.fail(rw, r, sess, err)
+		return
+	}
+	redirect(rw, r, "/settings", "retention")
 }
 
 func (w *Web) changePassword(rw http.ResponseWriter, r *http.Request, sess *auth.Session) {

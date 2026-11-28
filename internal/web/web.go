@@ -10,6 +10,7 @@
 package web
 
 import (
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -38,10 +39,19 @@ const maxFormBytes = 64 << 10
 type Options struct {
 	Auth    *auth.Service
 	Library *library.Service
-	DB      *db.DB       // for the Status page's facts
-	Logger  *slog.Logger // nil discards
-	Version string
-	Now     func() time.Time // nil is time.Now
+	DB      *db.DB // for the Status page's facts
+	// Retention is the retention job, for its last run and its clock check
+	// on the Status page; nil leaves them out.
+	Retention Retention
+	Logger    *slog.Logger // nil discards
+	Version   string
+	Now       func() time.Time // nil is time.Now
+}
+
+// Retention is what the Status page asks the retention job.
+type Retention interface {
+	LastRun(ctx context.Context) (time.Time, error)
+	Check(ctx context.Context) error
 }
 
 // Web serves the pages.
@@ -49,6 +59,7 @@ type Web struct {
 	auth    *auth.Service
 	lib     *library.Service
 	db      *db.DB
+	ret     Retention
 	log     *slog.Logger
 	version string
 	now     func() time.Time
@@ -59,7 +70,7 @@ type Web struct {
 
 // New parses the templates and returns the pages.
 func New(o Options) (*Web, error) {
-	w := &Web{auth: o.Auth, lib: o.Library, db: o.DB, log: o.Logger, version: o.Version, now: o.Now}
+	w := &Web{auth: o.Auth, lib: o.Library, db: o.DB, ret: o.Retention, log: o.Logger, version: o.Version, now: o.Now}
 	if w.log == nil {
 		w.log = slog.New(slog.DiscardHandler)
 	}
@@ -122,9 +133,14 @@ func (w *Web) routes() []route {
 
 		{"GET /trash", signedIn, w.trashPage},
 		{"POST /trash/{key}/restore", signedIn, w.restoreGame},
+		{"POST /trash/{key}/delete", signedIn, w.deleteGame},
+		{"POST /trash/points/{sid}/restore", signedIn, w.restoreExpired},
+		{"POST /trash/points/{sid}/delete", signedIn, w.deleteExpired},
+		{"POST /trash/empty", signedIn, w.emptyTrash},
 
 		{"GET /settings", signedIn, w.settingsPage},
 		{"POST /settings/password", signedIn, w.changePassword},
+		{"POST /settings/retention", signedIn, w.setRetention},
 
 		{"GET /users", admin, w.usersPage},
 		{"POST /users", admin, w.createUser},

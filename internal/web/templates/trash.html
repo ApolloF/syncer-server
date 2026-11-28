@@ -1,6 +1,44 @@
 {{define "content"}}{{with .Data}}
-<h1>Trash</h1>
-<p class="muted">Games stay here for 30 days, then they are deleted for good. What only the trash holds takes {{size .Trash}}.</p>
+<div class="row between">
+  <h1>Trash</h1>
+  {{- if and (or .Games .Expired) (not .ConfirmEmpty)}}
+  <a class="btn danger sm" href="/trash?confirm=empty">Empty trash…</a>
+  {{- end}}
+</div>
+<p class="muted">Games stay here for 30 days and expired restore points for 7, then they are deleted for good. What only the trash holds takes {{size .Trash}}.</p>
+{{- if .ConfirmEmpty}}
+<section class="card kv gap confirm" aria-labelledby="confirm-h">
+  <h2 id="confirm-h">Empty the trash?</h2>
+  <p class="muted">{{plural (len .Games) "game"}} and {{plural (len .Expired) "expired restore point"}} are deleted for good. This can't be undone.</p>
+  <form method="post" action="/trash/empty" class="row end">
+    {{template "csrf" $}}
+    <a class="btn ghost" href="/trash">Cancel</a>
+    <button class="btn danger" type="submit">Delete for good</button>
+  </form>
+</section>
+{{- end}}
+{{- with .ConfirmGame}}
+<section class="card kv gap confirm" aria-labelledby="confirm-h">
+  <h2 id="confirm-h">Delete {{.Title}} for good?</h2>
+  <p class="muted">Its {{plural .Points "restore point"}} are deleted and can't be brought back. A PC that still backs it up starts it again from its next backup.</p>
+  <form method="post" action="/trash/{{.Key}}/delete" class="row end">
+    {{template "csrf" $}}
+    <a class="btn ghost" href="/trash">Cancel</a>
+    <button class="btn danger" type="submit">Delete for good</button>
+  </form>
+</section>
+{{- end}}
+{{- with .ConfirmPoint}}
+<section class="card kv gap confirm" aria-labelledby="confirm-h">
+  <h2 id="confirm-h">Delete the restore point of {{when .CommittedAt}} for good?</h2>
+  <p class="muted">It is from {{.GameTitle}}. It can't be brought back.</p>
+  <form method="post" action="/trash/points/{{.ID}}/delete" class="row end">
+    {{template "csrf" $}}
+    <a class="btn ghost" href="/trash">Cancel</a>
+    <button class="btn danger" type="submit">Delete for good</button>
+  </form>
+</section>
+{{- end}}
 <h2>Games</h2>
 <ul class="card flush list">
   {{- range .Games}}
@@ -13,9 +51,29 @@
       {{template "csrf" $}}
       <button class="btn sm" type="submit">Restore<span class="sr-only"> {{.Title}}</span></button>
     </form>
+    <a class="btn danger sm" href="/trash?delete={{.Key}}">Delete for good…<span class="sr-only"> {{.Title}}</span></a>
   </li>
   {{- else}}
   <li class="item muted">No games in the trash.</li>
+  {{- end}}
+</ul>
+<h2>Expired restore points</h2>
+<p class="muted">Older restore points that cleanup thinned out. Restoring one brings it back to its game, pinned for a year.</p>
+<ul class="card flush list">
+  {{- range .Expired}}
+  <li class="item">
+    <div class="grow">
+      <div class="name">{{.GameTitle}} · <time datetime="{{stamp .CommittedAt}}">{{when .CommittedAt}}</time></div>
+      <div class="faint small">From {{or .PCName "a removed PC"}} · {{plural .Files "file"}} · {{size .Bytes}} · deleted for good on {{day .Until}}</div>
+    </div>
+    <form method="post" action="/trash/points/{{.ID}}/restore">
+      {{template "csrf" $}}
+      <button class="btn sm" type="submit">Restore<span class="sr-only"> {{.GameTitle}} {{when .CommittedAt}}</span></button>
+    </form>
+    <a class="btn danger sm" href="/trash?deletepoint={{.ID}}">Delete for good…<span class="sr-only"> {{.GameTitle}} {{when .CommittedAt}}</span></a>
+  </li>
+  {{- else}}
+  <li class="item muted">No expired restore points.</li>
   {{- end}}
 </ul>
 {{end}}{{end}}

@@ -7,6 +7,10 @@
   <div class="line"><span class="muted">Free disk</span><span>{{if .Facts.FreeKnown}}{{size .Facts.FreeBytes}}{{else}}unknown{{end}}</span></div>
   <div class="line"><span class="muted">Last restore point</span><span>{{ago .Facts.LastCommit}}</span></div>
   <div class="line"><span class="muted">Last scrub</span><span>{{if .LastScrub.IsZero}}not yet{{else}}{{ago .LastScrub}}{{end}}</span></div>
+  <div class="line"><span class="muted">Last cleanup</span><span>{{if .LastRetention.IsZero}}not yet{{else}}{{ago .LastRetention}}{{end}}</span></div>
+  {{- with .RetentionProblem}}
+  <p class="error" role="alert">{{.}}</p>
+  {{- end}}
   <div class="line"><span class="muted">Damaged files</span>{{if .Facts.CorruptBlob}}<span class="pill err">{{plural .Facts.CorruptBlob "file"}} · waiting for a PC</span>{{else}}<span class="pill ok">None</span>{{end}}</div>
   {{- end}}
 </section>

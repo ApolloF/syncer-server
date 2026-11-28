@@ -3,8 +3,10 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -238,10 +240,10 @@ func TestZipHashes(t *testing.T) {
 	admin := e.admin()
 	c := admin.pc("DESKTOP")
 	files := map[string]string{
-		"Saves/Farm_1/Farm_1":            strings.Repeat("crops and cows ", 5000),
-		"Saves/Farm_1/SaveGameInfo":      "info",
-		"Saves/Farm_1/Ünïcødé name.dat":  "\x00\x01\x02 binary",
-		"startup_preferences":            "",
+		"Saves/Farm_1/Farm_1":             strings.Repeat("crops and cows ", 5000),
+		"Saves/Farm_1/SaveGameInfo":       "info",
+		"Saves/Farm_1/Ünïcødé name.dat":   "\x00\x01\x02 binary",
+		"startup_preferences":             "",
 		"deep/a/b/c/d/e/f/g/h/i/file.bin": string(bytes.Repeat([]byte{0xff, 0x00}, 70000)),
 	}
 	snap := e.backup(c, "stardew", "Stardew <Valley>", files)
@@ -466,5 +468,99 @@ func TestFormat(t *testing.T) {
 	}
 	if got := fileName(`../..\evil<>:"name`); strings.ContainsAny(got, `/\<>:"`) {
 		t.Errorf("fileName kept a separator: %q", got)
+	}
+}
+
+// TestTrashAndRetention: expired restore points are listed and can be
+// brought back or deleted for good; a trashed game can be deleted for
+// good; Empty trash takes the rest; the retention setting is saved.
+func TestTrashAndRetention(t *testing.T) {
+	e := newEnv(t)
+	admin := e.admin()
+	c := admin.pc("DESKTOP")
+	old := e.backup(c, "stardew", "Stardew Valley", map[string]string{"a": "old save"})
+	older := e.backup(c, "stardew", "Stardew Valley", map[string]string{"a": "older save"})
+	e.backup(c, "stardew", "Stardew Valley", map[string]string{"a": "new save"})
+	e.backup(c, "celeste", "Celeste", map[string]string{"b": "celeste save"})
+	e.exec(`UPDATE snapshots SET expired = ? WHERE id IN (?, ?)`, e.clock.Now().Unix(), old.ID, older.ID)
+
+	body := admin.get("/trash").Body.String()
+	if !strings.Contains(body, `action="/trash/points/`+old.ID+`/restore"`) {
+		t.Fatalf("the expired point is not listed:\n%s", body)
+	}
+	if strings.Contains(admin.get(gameURL("stardew")).Body.String(), old.ID) {
+		t.Fatal("the Game page lists an expired point")
+	}
+	wantRedirect(t, admin.post("/trash/points/"+old.ID+"/restore", nil), "/trash?done=pointback")
+	if e.count(`SELECT count(*) FROM snapshots WHERE id = ? AND expired = 0 AND pinned = 1`, old.ID) != 1 {
+		t.Fatal("not brought back pinned")
+	}
+	wantStatus(t, admin.post("/trash/points/"+old.ID+"/delete", nil), http.StatusNotFound) // not expired now
+
+	if !strings.Contains(admin.get("/trash?deletepoint="+older.ID).Body.String(), `action="/trash/points/`+older.ID+`/delete"`) {
+		t.Fatal("no confirm step")
+	}
+	wantRedirect(t, admin.post("/trash/points/"+older.ID+"/delete", nil), "/trash?done=deleted")
+	if e.count(`SELECT count(*) FROM snapshots WHERE id = ?`, older.ID) != 0 {
+		t.Fatal("the point is still there")
+	}
+	if _, err := e.store.ReadManifest(c.User, blobstore.GameKey("stardew"), older.ID); err == nil {
+		t.Fatal("its manifest is still there")
+	}
+	if e.count(`SELECT count(*) FROM blobs WHERE unreferenced_since <> 0`) != 1 {
+		t.Fatal("its blob is not marked unused")
+	}
+
+	// A game outside the trash cannot be deleted for good.
+	wantStatus(t, admin.post("/trash/"+blobstore.GameKey("celeste")+"/delete", nil), http.StatusNotFound)
+	wantRedirect(t, admin.post(gameURL("celeste")+"/trash", nil), "/trash?done=trashed")
+	wantRedirect(t, admin.post("/trash/"+blobstore.GameKey("celeste")+"/delete", nil), "/trash?done=deleted")
+	if e.count(`SELECT count(*) FROM games WHERE id = 'celeste'`)+e.count(`SELECT count(*) FROM snapshots WHERE game = 'celeste'`)+
+		e.count(`SELECT count(*) FROM heads WHERE game = 'celeste'`) != 0 {
+		t.Fatal("celeste is not gone")
+	}
+
+	wantRedirect(t, admin.post(gameURL("stardew")+"/trash", nil), "/trash?done=trashed")
+	wantRedirect(t, admin.post("/trash/empty", nil), "/trash?done=emptied")
+	if e.count(`SELECT count(*) FROM games`)+e.count(`SELECT count(*) FROM snapshots`) != 0 {
+		t.Fatal("the trash is not empty")
+	}
+	wantRedirect(t, admin.post("/trash/empty", nil), "/trash?done=emptied") // nothing left: fine
+
+	wantRedirect(t, admin.post("/settings/retention", url.Values{"days": {"90"}}), "/settings?done=retention")
+	if e.count(`SELECT keep_days FROM users WHERE id = ?`, admin.userID) != 90 {
+		t.Fatal("retention not saved")
+	}
+	if !strings.Contains(admin.get("/settings").Body.String(), `value="90"`) {
+		t.Fatal("Settings does not show the retention")
+	}
+	for _, bad := range []string{"3", "99999", "a month"} {
+		wantStatus(t, admin.post("/settings/retention", url.Values{"days": {bad}}), http.StatusBadRequest)
+	}
+}
+
+type fakeRetention struct {
+	last time.Time
+	err  error
+}
+
+func (f fakeRetention) LastRun(context.Context) (time.Time, error) { return f.last, nil }
+func (f fakeRetention) Check(context.Context) error                { return f.err }
+
+// TestStatusRetention: an admin's Status page names the last cleanup and
+// what keeps it from running.
+func TestStatusRetention(t *testing.T) {
+	e := newEnv(t)
+	w, err := New(Options{Auth: e.auth, Library: e.lib, DB: e.db, Now: e.clock.Now,
+		Retention: fakeRetention{last: e.clock.Now().Add(-3 * time.Hour), err: errors.New("the clock is behind the last retention run")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.h = w.Handler()
+	body := e.admin().get("/status").Body.String()
+	for _, want := range []string{"Last cleanup", "3 hours ago", "The clock is behind the last retention run."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Status lacks %q", want)
+		}
 	}
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/ApolloF/syncer-server/internal/config"
 	"github.com/ApolloF/syncer-server/internal/db"
 	"github.com/ApolloF/syncer-server/internal/library"
+	"github.com/ApolloF/syncer-server/internal/retention"
 	"github.com/ApolloF/syncer-server/internal/web"
 )
 
@@ -80,7 +81,7 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 	}
 }
 
-func newHandler(apiHandler, webHandler http.Handler) http.Handler {
+func newHandler(apiHandler, webHandler http.Handler, ready ...readyCheck) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", apiHandler)
 	mux.Handle("/", webHandler)
@@ -88,6 +89,7 @@ func newHandler(apiHandler, webHandler http.Handler) http.Handler {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintln(w, "ok")
 	})
+	mux.Handle("GET /readyz", readyz(ready...))
 	return mux
 }
 
@@ -117,7 +119,11 @@ func serve(cfg config.Config) error {
 	}
 	go maintain(ctx, idx, store, cfg, log)
 	lib := library.New(idx, store, library.Options{MinFreeBytes: cfg.MinFreeBytes, Logger: log})
-	pages, err := web.New(web.Options{Auth: svc, Library: lib, DB: idx, Logger: log, Version: version})
+	cleanup := retention.New(retention.Options{DB: idx, Store: store, Library: lib, Logger: log})
+	cleanupDone := make(chan struct{})
+	go func() { defer close(cleanupDone); cleanup.Loop(ctx) }()
+	defer func() { stop(); <-cleanupDone }() // before the index closes
+	pages, err := web.New(web.Options{Auth: svc, Library: lib, DB: idx, Retention: cleanup, Logger: log, Version: version})
 	if err != nil {
 		return err
 	}
@@ -128,7 +134,10 @@ func serve(cfg config.Config) error {
 			Library: lib,
 			Logger:  log,
 			Version: version,
-		}).Handler(), pages.Handler()),
+		}).Handler(), pages.Handler(),
+			readyCheck{"database", idx.PingContext},
+			readyCheck{"retention", cleanup.Check},
+		),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

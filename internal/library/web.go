@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -349,4 +351,176 @@ func (s *Service) Point(ctx context.Context, c Caller, id string) (protocol.Snap
 		return protocol.Snapshot{}, notFound("restore point")
 	}
 	return list[0], nil
+}
+
+// Retention limits a user may set on the Settings page: at least the 7
+// days of daily points, at most ten years.
+const (
+	MinKeepDays = 7
+	MaxKeepDays = 3650
+)
+
+// SetKeepDays sets how long the library keeps weekly restore points; the
+// next retention run thins to it.
+func (s *Service) SetKeepDays(ctx context.Context, c Caller, days int) error {
+	if days < MinKeepDays || days > MaxKeepDays {
+		return invalid("keep restore points for %d to %d days", MinKeepDays, MaxKeepDays)
+	}
+	now := s.now().Unix()
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET keep_days = ? WHERE id = ?`, days, c.User); err != nil {
+			return err
+		}
+		return s.audit(ctx, tx, c, now, "retention_set", strconv.Itoa(days))
+	})
+}
+
+// ExpiredPoint is a restore point retention expired, listed on the Trash
+// page until it is removed for good.
+type ExpiredPoint struct {
+	protocol.Snapshot
+	GameKey   string
+	GameTitle string
+	ExpiredAt time.Time
+}
+
+// ExpiredPoints lists the library's expired restore points, the newest
+// first, at most limit.
+func (s *Service) ExpiredPoints(ctx context.Context, c Caller, limit int) ([]ExpiredPoint, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.game, coalesce(p.name, ''), s.kind, s.committed_at, s.files, s.bytes,
+			s.expired, g.key, g.label
+		FROM snapshots s JOIN games g ON g.user = s.user AND g.id = s.game LEFT JOIN pcs p ON p.id = s.pc
+		WHERE s.user = ? AND s.expired <> 0 ORDER BY s.id DESC LIMIT ?`, c.User, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []ExpiredPoint{}
+	for rows.Next() {
+		var p ExpiredPoint
+		var committed, expired int64
+		var label string
+		if err := rows.Scan(&p.ID, &p.Game, &p.PCName, &p.Kind, &committed, &p.Files, &p.Bytes, &expired, &p.GameKey, &label); err != nil {
+			return nil, err
+		}
+		p.CommittedAt, p.ExpiredAt = unix(committed), unix(expired)
+		p.GameTitle = label
+		if label == "" {
+			p.GameTitle = p.Game
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// DeleteGame deletes a game in the trash for good, with all its restore
+// points. A game outside the trash is not_found: it has to go to the trash
+// first.
+func (s *Service) DeleteGame(ctx context.Context, c Caller, gameID string) error {
+	return s.deleteForGood(ctx, c, `g.id = ?1 AND g.trashed <> 0`, `g.id = ?1`, gameID)
+}
+
+// DeleteExpired deletes one expired restore point for good.
+func (s *Service) DeleteExpired(ctx context.Context, c Caller, id string) error {
+	if !blobstore.ValidSnapshotID(id) {
+		return notFound("expired restore point")
+	}
+	return s.deleteForGood(ctx, c, `s.id = ?1 AND s.expired <> 0`, `0`, id)
+}
+
+// EmptyTrash deletes every game in the trash and every expired restore
+// point for good.
+func (s *Service) EmptyTrash(ctx context.Context, c Caller) error {
+	err := s.deleteForGood(ctx, c, `(g.trashed <> 0 OR s.expired <> 0)`, `1`, "")
+	var pe *protocol.Error
+	if errors.As(err, &pe) && pe.Code == protocol.CodeNotFound {
+		return nil // nothing in the trash
+	}
+	return err
+}
+
+// deleteForGood removes the restore points that match points (over
+// snapshots s joined with games g) and the trashed games that match games
+// (over games g), both with arg as ?1, the way retention's purge does: rows first, under the
+// library lock, then the manifest files. Blobs nothing references any
+// more are marked unused, and retention deletes them a day later; a crash
+// before the files go leaves manifests without a row, which it sweeps.
+func (s *Service) deleteForGood(ctx context.Context, c Caller, points, games, arg string) error {
+	unlock := s.users.lock(c.User)
+	defer unlock()
+	now := s.now()
+	type removal struct{ id, game string }
+	var gone []removal
+	var trashed []string
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT s.id, s.game FROM snapshots s JOIN games g ON g.user = s.user AND g.id = s.game
+			WHERE s.user = ?2 AND `+points, arg, c.User)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var r removal
+			if err := rows.Scan(&r.id, &r.game); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			gone = append(gone, r)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT g.id FROM games g WHERE g.user = ?2 AND g.trashed <> 0 AND `+games, arg, c.User)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			trashed = append(trashed, id)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		if len(gone) == 0 && len(trashed) == 0 {
+			return notFound("restore point")
+		}
+		for _, r := range gone {
+			for _, q := range []string{`DELETE FROM heads WHERE snapshot = ?`, `DELETE FROM snapshot_blobs WHERE snapshot = ?`, `DELETE FROM snapshots WHERE id = ?`} {
+				if _, err := tx.ExecContext(ctx, q, r.id); err != nil {
+					return err
+				}
+			}
+		}
+		for _, g := range trashed {
+			for _, q := range []string{`DELETE FROM heads WHERE user = ? AND game = ?`, `DELETE FROM games WHERE user = ? AND id = ?`} {
+				if _, err := tx.ExecContext(ctx, q, c.User, g); err != nil {
+					return err
+				}
+			}
+			if err := s.audit(ctx, tx, c, now.Unix(), "game_deleted", g); err != nil {
+				return err
+			}
+		}
+		if len(trashed) == 0 {
+			if err := s.audit(ctx, tx, c, now.Unix(), "points_deleted", strconv.Itoa(len(gone))); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE blobs SET unreferenced_since = ? WHERE user = ? AND unreferenced_since = 0
+			AND NOT EXISTS (SELECT 1 FROM snapshot_blobs sb JOIN snapshots s ON s.id = sb.snapshot
+				WHERE sb.sha256 = blobs.sha256 AND s.user = blobs.user)`, now.Unix(), c.User)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	for _, r := range gone {
+		if err := s.store.RemoveManifest(c.User, blobstore.GameKey(r.game), r.id); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			s.log.Error("removing a deleted restore point's manifest", "snapshot", r.id, "err", err)
+		}
+	}
+	return nil
 }

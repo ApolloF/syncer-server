@@ -11,22 +11,34 @@ import (
 	"github.com/ApolloF/syncer-server/internal/api"
 	"github.com/ApolloF/syncer-server/internal/auth"
 	"github.com/ApolloF/syncer-server/internal/library"
+	"github.com/ApolloF/syncer-server/internal/retention"
 	"github.com/ApolloF/syncer-server/internal/scrub"
 )
 
 // The Trash, Users and Status pages.
-
-// TrashDays is how long a game stays in the trash (docs/design.md).
-const TrashDays = 30
 
 type trashRow struct {
 	library.GameSummary
 	Until time.Time // when cleanup deletes it for good
 }
 
+type expiredRow struct {
+	library.ExpiredPoint
+	Until time.Time
+}
+
+// expiredRows is how many expired restore points the Trash page lists.
+const expiredRows = 200
+
 type trashData struct {
-	Games []trashRow
-	Trash int64
+	Games   []trashRow
+	Expired []expiredRow
+	Trash   int64
+	// What a confirm step is open for: a game's key, an expired point's
+	// id, or the whole trash.
+	ConfirmGame  *trashRow
+	ConfirmPoint *expiredRow
+	ConfirmEmpty bool
 }
 
 func (w *Web) trashPage(rw http.ResponseWriter, r *http.Request, sess *auth.Session) {
@@ -41,12 +53,30 @@ func (w *Web) trashPage(rw http.ResponseWriter, r *http.Request, sess *auth.Sess
 		w.fail(rw, r, sess, err)
 		return
 	}
+	expired, err := w.lib.ExpiredPoints(ctx, c, expiredRows)
+	if err != nil {
+		w.fail(rw, r, sess, err)
+		return
+	}
+	q := r.URL.Query()
 	d := trashData{Trash: info.Quota.Trash}
 	for _, g := range all {
 		if g.Trashed {
-			d.Games = append(d.Games, trashRow{GameSummary: g, Until: g.TrashedAt.Add(TrashDays * 24 * time.Hour)})
+			row := trashRow{GameSummary: g, Until: g.TrashedAt.Add(retention.TrashFor)}
+			d.Games = append(d.Games, row)
+			if q.Get("delete") == g.Key {
+				d.ConfirmGame = &row
+			}
 		}
 	}
+	for _, p := range expired {
+		row := expiredRow{ExpiredPoint: p, Until: p.ExpiredAt.Add(retention.ExpiredFor)}
+		d.Expired = append(d.Expired, row)
+		if q.Get("deletepoint") == p.ID {
+			d.ConfirmPoint = &row
+		}
+	}
+	d.ConfirmEmpty = q.Get("confirm") == "empty" && (len(d.Games) > 0 || len(d.Expired) > 0)
 	w.render(rw, r, http.StatusOK, "trash", view{Title: "Trash", Tab: "trash", Session: sess, Data: d})
 }
 
@@ -61,6 +91,43 @@ func (w *Web) restoreGame(rw http.ResponseWriter, r *http.Request, sess *auth.Se
 		return
 	}
 	redirect(rw, r, "/games/"+g.Key, "restored")
+}
+
+func (w *Web) deleteGame(rw http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	ctx, c := r.Context(), caller(sess)
+	g, err := w.lib.GameByKey(ctx, c, r.PathValue("key"))
+	if err == nil {
+		err = w.lib.DeleteGame(ctx, c, g.ID)
+	}
+	if err != nil {
+		w.fail(rw, r, sess, err)
+		return
+	}
+	redirect(rw, r, "/trash", "deleted")
+}
+
+func (w *Web) restoreExpired(rw http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	if err := w.lib.RestoreExpired(r.Context(), sess.UserID, r.PathValue("sid")); err != nil {
+		w.fail(rw, r, sess, err)
+		return
+	}
+	redirect(rw, r, "/trash", "pointback")
+}
+
+func (w *Web) deleteExpired(rw http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	if err := w.lib.DeleteExpired(r.Context(), caller(sess), r.PathValue("sid")); err != nil {
+		w.fail(rw, r, sess, err)
+		return
+	}
+	redirect(rw, r, "/trash", "deleted")
+}
+
+func (w *Web) emptyTrash(rw http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	if err := w.lib.EmptyTrash(r.Context(), caller(sess)); err != nil {
+		w.fail(rw, r, sess, err)
+		return
+	}
+	redirect(rw, r, "/trash", "emptied")
 }
 
 type userRow struct {
@@ -204,7 +271,11 @@ type statusData struct {
 	Admin     bool // the server-wide facts and the whole audit log
 	Facts     library.Facts
 	LastScrub time.Time
-	Audit     []library.AuditEntry
+	// LastRetention and RetentionProblem are the retention job's last run
+	// and what keeps it from running, like a clock behind its last run.
+	LastRetention    time.Time
+	RetentionProblem string
+	Audit            []library.AuditEntry
 }
 
 // statusPage shows the server's facts to an admin and the audit log: the
@@ -223,6 +294,15 @@ func (w *Web) statusPage(rw http.ResponseWriter, r *http.Request, sess *auth.Ses
 		if d.LastScrub, err = scrub.LastRun(ctx, w.db); err != nil {
 			w.fail(rw, r, sess, err)
 			return
+		}
+		if w.ret != nil {
+			if d.LastRetention, err = w.ret.LastRun(ctx); err != nil {
+				w.fail(rw, r, sess, err)
+				return
+			}
+			if err := w.ret.Check(ctx); err != nil {
+				d.RetentionProblem = sentence(err.Error())
+			}
 		}
 	}
 	var err error

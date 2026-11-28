@@ -87,6 +87,10 @@ var notices = map[string]string{
 	"password":   "Password changed. Every other browser is signed out.",
 	"quota":      "Quota saved.",
 	"userexists": "User created.",
+	"deleted":    "Deleted for good. The space is free within a day.",
+	"emptied":    "The trash is empty. The space is free within a day.",
+	"pointback":  "Restore point brought back. It is pinned, so it stays for a year.",
+	"retention":  "Saved. The next cleanup, at 03:00 UTC, keeps restore points that long.",
 }
 
 func redirect(rw http.ResponseWriter, r *http.Request, to, done string) {
