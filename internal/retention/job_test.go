@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -250,6 +251,44 @@ func TestRestoreExpired(t *testing.T) {
 func isCode(err error, code string) bool {
 	var pe *protocol.Error
 	return errors.As(err, &pe) && pe.Code == code
+}
+
+// A server that was off for three weeks catches up a week per run, but a
+// restore point expired by one of those runs still stays in the trash for 7
+// days, and a blob sent just before a run still waits a day.
+func TestCatchUpKeepsTheWaits(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	u := e.user("ann")
+	a := e.pc(u, "A")
+	thinned := e.save(a, "stardew")
+	e.clock.Add(time.Hour)
+	e.save(a, "stardew")
+	e.clock.Add(time.Hour)
+	e.save(a, "stardew")
+	e.run()
+
+	e.clock.Add(21 * 24 * time.Hour) // off for three weeks, started at 02:59
+	e.seen(a)
+	content := "sent just before the run"
+	if err := e.lib.PutBlob(ctx, a, hashOf(content), int64(len(content)), false, strings.NewReader(content)); err != nil {
+		t.Fatal(err)
+	}
+	e.run() // the run at start
+	if e.state(thinned.ID) != "expired" {
+		t.Fatalf("the first catch-up run left the thinned point %s", e.state(thinned.ID))
+	}
+	e.clock.Add(time.Minute)
+	e.run() // the 03:00 run, a minute later
+	if e.state(thinned.ID) != "expired" {
+		t.Fatalf("a point expired a minute ago is %s, want still in the trash", e.state(thinned.ID))
+	}
+	if err := e.lib.RestoreExpired(ctx, u, thinned.ID); err != nil {
+		t.Fatalf("restoring a point expired a minute ago: %v", err)
+	}
+	if !e.hasBlob(u, content) {
+		t.Fatal("a blob sent a minute before a run went at the next one")
+	}
 }
 
 func TestClockJumpMovesOneStepPerRun(t *testing.T) {
@@ -546,58 +585,108 @@ func TestManifestsWithoutRow(t *testing.T) {
 	e := newEnv(t)
 	u := e.user("ann")
 	a := e.pc(u, "A")
-	live := e.save(a, "stardew")
-	key := blobstore.GameKey("stardew")
+	live := e.save(a, "stardew") // committed with clientRef ref-1
+	e.run()                      // the index has every commit until now
+	e.clock.Add(2 * time.Hour)
 	// A blob that only a manifest without a row names, unused for days.
 	content := "only in the newer manifest"
 	if err := e.lib.PutBlob(ctx, a, hashOf(content), int64(len(content)), false, strings.NewReader(content)); err != nil {
 		t.Fatal(err)
 	}
-	write := func(committed time.Time, mod time.Time, files ...protocol.File) string {
-		t.Helper()
-		id := blobstore.NewSnapshotID(committed)
-		m := &protocol.Manifest{Format: 1, Game: "stardew", Kind: protocol.KindAuto, PC: a.PC, CommittedAt: committed,
-			Files: append([]protocol.File{}, files...)}
-		m.Tree = protocol.TreeHash(m.Files)
-		data, err := protocol.MarshalManifest(m)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := e.store.WriteManifest(u, key, id, data); err != nil {
-			t.Fatal(err)
-		}
-		p := filepath.Join(e.store.Dir(), "libraries", u, "manifests", key, id+".json")
-		if err := os.Chtimes(p, mod, mod); err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
 	now := e.clock.Now()
-	crashed := write(now.Add(-time.Hour), now.Add(-25*time.Hour))
-	fresh := write(now.Add(-time.Hour), now.Add(-time.Hour))
-	newer := write(now.Add(time.Hour), now.Add(-72*time.Hour),
+	// A commit that crashed after its manifest and was retried, a removed
+	// point whose file stayed, the same written an hour ago, and one the
+	// index lacks.
+	retried := e.rowless(u, a.PC, "ref-1", now.Add(-time.Hour), now.Add(-25*time.Hour))
+	removed := e.rowless(u, a.PC, "gone-ref", start.Add(-time.Hour), now.Add(-25*time.Hour))
+	fresh := e.rowless(u, a.PC, "gone-ref-2", start.Add(-time.Hour), now.Add(-time.Hour))
+	newer := e.rowless(u, a.PC, "lost-ref", now.Add(-time.Hour), now.Add(-72*time.Hour),
 		protocol.File{Path: "save", Size: int64(len(content)), MTime: 1, Hash: hashOf(content)})
-	exists := func(id string) bool {
-		_, err := e.store.ReadManifest(u, key, id)
-		return err == nil
-	}
 
-	if res := e.run(); exists(crashed) || !exists(fresh) || res.ManifestsRemoved != 1 {
-		t.Fatalf("crashed kept %v, fresh kept %v, %d removed", exists(crashed), exists(fresh), res.ManifestsRemoved)
+	res := e.run()
+	if e.manifestExists(u, retried) || e.manifestExists(u, removed) || !e.manifestExists(u, fresh) || res.ManifestsRemoved != 2 {
+		t.Fatalf("retried kept %v, removed kept %v, fresh kept %v, %d removed",
+			e.manifestExists(u, retried), e.manifestExists(u, removed), e.manifestExists(u, fresh), res.ManifestsRemoved)
 	}
 	e.clock.Add(25 * time.Hour)
 	e.seen(a)
-	if res := e.run(); exists(fresh) || res.ManifestsRemoved != 1 {
-		t.Fatalf("fresh kept %v a day later, %d removed", exists(fresh), res.ManifestsRemoved)
+	if res := e.run(); e.manifestExists(u, fresh) || res.ManifestsRemoved != 1 {
+		t.Fatalf("fresh kept %v a day later, %d removed", e.manifestExists(u, fresh), res.ManifestsRemoved)
 	}
-	if !exists(newer) {
-		t.Fatal("a manifest newer than the index's last commit was removed: rebuild-index needs it")
+	if !e.manifestExists(u, newer) {
+		t.Fatal("a manifest the index lacks was removed: rebuild-index needs it")
 	}
-	if !exists(live.ID) {
+	if !e.manifestExists(u, live.ID) {
 		t.Fatal("a manifest with a row was removed")
 	}
 	if !e.hasBlob(u, content) {
 		t.Fatal("a blob named by a kept manifest was removed")
+	}
+}
+
+// After an older copy of the index was put back, the manifests committed
+// after it are the only record of those restore points: a PC backing up to
+// the restored server must not make retention remove them, and
+// rebuild-index must still add them afterwards.
+func TestLostManifestsOutlastLaterCommits(t *testing.T) {
+	t.Parallel()
+	for _, firstDay := range []bool{false, true} {
+		// The copy was taken after a run that saw its last commit, or on
+		// the first day, when the only run so far came before any commit.
+		t.Run(map[bool]string{false: "a run before the copy", true: "the first day"}[firstDay], func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			u := e.user("ann")
+			a := e.pc(u, "A")
+			if firstDay {
+				e.run()
+			}
+			e.save(a, "stardew") // the copy's last commit
+			if !firstDay {
+				e.run()
+			}
+			// What the copy lacks: a commit and a copy made after it.
+			content := "only the lost restore points have this"
+			if err := e.lib.PutBlob(ctx, a, hashOf(content), int64(len(content)), false, strings.NewReader(content)); err != nil {
+				t.Fatal(err)
+			}
+			file := protocol.File{Path: "save", Size: int64(len(content)), MTime: 1, Hash: hashOf(content)}
+			lost := e.rowless(u, a.PC, "lost-ref", start.Add(time.Hour), start.Add(time.Hour), file)
+			copied := e.rowless(u, a.PC, "copy."+blobstore.GameKey("stardew")+".20260801T000000Z-00000000",
+				start.Add(-30*24*time.Hour), start.Add(time.Hour), file)
+
+			e.clock.Add(2 * time.Hour)
+			e.save(a, "stardew") // the PC backs up to the restored server
+			for range 3 {
+				e.clock.Add(25 * time.Hour)
+				e.seen(a)
+				if res := e.run(); res.ManifestsLost != 2 {
+					t.Errorf("a run counted %d lost manifests, want 2", res.ManifestsLost)
+				}
+			}
+			for what, id := range map[string]string{"commit": lost, "copy": copied} {
+				if !e.manifestExists(u, id) {
+					t.Errorf("the lost %s's manifest was removed", what)
+				}
+			}
+			if !e.hasBlob(u, content) {
+				t.Error("the blob only the lost manifests name was removed")
+			}
+
+			rep, err := e.lib.Rebuild(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for what, id := range map[string]string{"commit": lost, "copy": copied} {
+				if !slices.Contains(rep.Added, id) {
+					t.Errorf("rebuild-index did not add the lost %s: %+v", what, rep)
+				}
+			}
+			e.clock.Add(time.Hour)
+			if res := e.run(); res.ManifestsLost != 0 {
+				t.Errorf("after rebuild-index a run counted %d lost manifests", res.ManifestsLost)
+			}
+		})
 	}
 }
 

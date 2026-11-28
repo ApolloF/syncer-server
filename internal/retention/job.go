@@ -81,6 +81,7 @@ type Result struct {
 	Removed          int // expired restore points removed for good
 	GamesRemoved     int // games removed after 30 days in the trash
 	ManifestsRemoved int // manifest files without a row
+	ManifestsLost    int // manifests without a row kept for rebuild-index
 	BlobsRemoved     int
 	UploadsRemoved   int // upload files without a row
 }
@@ -139,13 +140,17 @@ func (j *Job) Run(ctx context.Context) (res Result, err error) {
 		res.At = last.Add(MaxStep)
 	}
 
+	lastCommit, lostFrom, err := j.lib.IndexedUntil(ctx)
+	if err != nil {
+		return res, err
+	}
 	users, err := j.users(ctx)
 	if err != nil {
 		return res, err
 	}
 	var errs []error
 	for _, u := range users {
-		if err := j.cleanLibrary(ctx, u, res.At, &res); err != nil {
+		if err := j.cleanLibrary(ctx, u, stamps{at: res.At, now: now, lostFrom: lostFrom}, &res); err != nil {
 			errs = append(errs, fmt.Errorf("library %s: %w", u, err))
 		}
 	}
@@ -160,8 +165,15 @@ func (j *Job) Run(ctx context.Context) (res Result, err error) {
 	if last.After(next) {
 		next = last // the clock went back less than MaxBehind: keep the later mark
 	}
+	indexed := lastCommit
+	if res.ManifestsLost > 0 {
+		indexed = lostFrom // stays until rebuild-index has added them
+	}
 	err = j.db.Tx(ctx, func(tx *sql.Tx) error {
 		if err := setMeta(ctx, tx, metaLast, next.Unix()); err != nil {
+			return err
+		}
+		if err := setMeta(ctx, tx, library.MetaIndexedUntil, indexed); err != nil {
 			return err
 		}
 		return setMeta(ctx, tx, metaRanAt, now.Unix())
@@ -170,8 +182,8 @@ func (j *Job) Run(ctx context.Context) (res Result, err error) {
 		return res, err
 	}
 	j.log.Info("retention", "at", res.At, "heads_dropped", res.HeadsDropped, "expired", res.Expired, "removed", res.Removed,
-		"games_removed", res.GamesRemoved, "manifests_removed", res.ManifestsRemoved, "blobs_removed", res.BlobsRemoved,
-		"uploads_removed", res.UploadsRemoved)
+		"games_removed", res.GamesRemoved, "manifests_removed", res.ManifestsRemoved, "manifests_lost", res.ManifestsLost,
+		"blobs_removed", res.BlobsRemoved, "uploads_removed", res.UploadsRemoved)
 	return res, nil
 }
 
@@ -224,8 +236,23 @@ func (j *Job) users(ctx context.Context) ([]string, error) {
 	return out, rows.Err()
 }
 
-// cleanLibrary runs the job on one library at time at.
-func (j *Job) cleanLibrary(ctx context.Context, user string, at time.Time, res *Result) error {
+// stamps are the times one run works with.
+type stamps struct {
+	// at is the job's time: what is old enough to go is measured on it.
+	at time.Time
+	// now is the clock's time, which expiry and unused marks are stamped
+	// with: the waits after them are for people (7 days to restore an
+	// expired point, a day to commit a blob just sent), so a run catching
+	// up a week cannot end them at its next run.
+	now time.Time
+	// lostFrom is the commit time from which on a manifest without a row
+	// may be a restore point the index lacks (library.IndexedUntil).
+	lostFrom int64
+}
+
+// cleanLibrary runs the job on one library.
+func (j *Job) cleanLibrary(ctx context.Context, user string, st stamps, res *Result) error {
+	at := st.at
 	var manifests []removal
 	err := func() error {
 		unlock := j.lib.LockLibrary(user)
@@ -236,13 +263,13 @@ func (j *Job) cleanLibrary(ctx context.Context, user string, at time.Time, res *
 			if r.HeadsDropped, err = dropStaleHeads(ctx, tx, user, at); err != nil {
 				return err
 			}
-			if r.Expired, err = thin(ctx, tx, user, at); err != nil {
+			if r.Expired, err = thin(ctx, tx, user, at, st.now); err != nil {
 				return err
 			}
 			if manifests, r.Removed, r.GamesRemoved, err = purge(ctx, tx, user, at); err != nil {
 				return err
 			}
-			if err := markUnused(ctx, tx, user, at); err != nil {
+			if err := markUnused(ctx, tx, user, st.now); err != nil {
 				return err
 			}
 			if err := audit(ctx, tx, user, at, r); err != nil {
@@ -265,11 +292,12 @@ func (j *Job) cleanLibrary(ctx context.Context, user string, at time.Time, res *
 			return err
 		}
 	}
-	kept, removed, err := j.sweepManifests(ctx, user, at)
+	kept, removed, lost, err := j.sweepManifests(ctx, user, at, st.lostFrom)
 	if err != nil {
 		return err
 	}
 	res.ManifestsRemoved += removed
+	res.ManifestsLost += lost
 	n, err := j.removeBlobs(ctx, user, at, kept)
 	res.BlobsRemoved += n
 	return err
@@ -288,9 +316,10 @@ func dropStaleHeads(ctx context.Context, tx *sql.Tx, user string, at time.Time) 
 	return int(n), err
 }
 
-// thin expires the restore points Expire picks. Games in the trash are left
-// as they are, so restoring one from the trash brings back all it had.
-func thin(ctx context.Context, tx *sql.Tx, user string, at time.Time) (int, error) {
+// thin expires the restore points Expire picks at at, stamped now. Games in
+// the trash are left as they are, so restoring one from the trash brings
+// back all it had.
+func thin(ctx context.Context, tx *sql.Tx, user string, at, now time.Time) (int, error) {
 	var keepDays int
 	if err := tx.QueryRowContext(ctx, `SELECT keep_days FROM users WHERE id = ?`, user).Scan(&keepDays); err != nil {
 		return 0, err
@@ -334,7 +363,7 @@ func thin(ctx context.Context, tx *sql.Tx, user string, at time.Time) (int, erro
 	}
 	ids := Expire(points, heads, keepDays, at)
 	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx, `UPDATE snapshots SET expired = ? WHERE id = ? AND expired = 0`, at.Unix(), id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE snapshots SET expired = ? WHERE id = ? AND expired = 0`, now.Unix(), id); err != nil {
 			return 0, err
 		}
 	}
@@ -413,11 +442,11 @@ const refExists = `EXISTS (SELECT 1 FROM snapshot_blobs sb JOIN snapshots s ON s
 	WHERE sb.sha256 = blobs.sha256 AND s.user = blobs.user)`
 
 // markUnused starts the UnusedFor wait of every blob nothing references (a
-// removed point's, or one uploaded and never committed) and ends it for one
-// referenced again.
-func markUnused(ctx context.Context, tx *sql.Tx, user string, at time.Time) error {
+// removed point's, or one uploaded and never committed) at now and ends it
+// for one referenced again.
+func markUnused(ctx context.Context, tx *sql.Tx, user string, now time.Time) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE blobs SET unreferenced_since = ? WHERE user = ? AND unreferenced_since = 0 AND NOT `+refExists,
-		at.Unix(), user); err != nil {
+		now.Unix(), user); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE blobs SET unreferenced_since = 0 WHERE user = ? AND unreferenced_since <> 0 AND `+refExists, user)
@@ -425,34 +454,30 @@ func markUnused(ctx context.Context, tx *sql.Tx, user string, at time.Time) erro
 }
 
 // sweepManifests removes the library's manifest files that have no row and
-// were written more than UnusedFor ago. One committed after the index's
-// last commit is kept: the index is then an older copy that rebuild-index
-// has not caught up yet, and the file may be the only record of a restore
+// were written more than UnusedFor ago. One that rebuild-index would add
+// (library.Lost: a copy, or committed at or after lostFrom) is kept and
+// counted in lost: the index is then an older copy that rebuild-index has
+// not caught up yet, and the file may be the only record of a restore
 // point. It returns the blobs that the manifests it kept name, which must
 // stay too.
-func (j *Job) sweepManifests(ctx context.Context, user string, at time.Time) (kept map[string]bool, removed int, err error) {
+func (j *Job) sweepManifests(ctx context.Context, user string, at time.Time, lostFrom int64) (kept map[string]bool, removed, lost int, err error) {
 	rowIDs := map[string]bool{}
 	rows, err := j.db.QueryContext(ctx, `SELECT id FROM snapshots WHERE user = ?`, user)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
 			_ = rows.Close()
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 		rowIDs[id] = true
 	}
 	if err := rows.Close(); err != nil {
-		return nil, 0, err
-	}
-	lastCommit, err := j.meta(ctx, "last_commit")
-	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	kept = map[string]bool{}
-	behindIndex := 0
 	err = j.store.ManifestFiles(user, func(f blobstore.ManifestFile) error {
 		if rowIDs[f.SnapshotID] {
 			return nil
@@ -470,11 +495,14 @@ func (j *Job) sweepManifests(ctx context.Context, user string, at time.Time) (ke
 			j.log.Warn("retention: a manifest without a row is unreadable; keeping it", "user", user, "snapshot", f.SnapshotID, "err", err)
 			return nil
 		}
-		newer := m.CommittedAt.After(lastCommit)
-		if newer || at.Sub(f.ModTime) < UnusedFor {
-			if newer {
-				behindIndex++
-			}
+		isLost, err := j.lib.Lost(ctx, m, lostFrom)
+		if err != nil {
+			return err
+		}
+		if isLost {
+			lost++
+		}
+		if isLost || at.Sub(f.ModTime) < UnusedFor {
 			for _, file := range m.Files {
 				kept[file.Hash] = true
 			}
@@ -486,11 +514,11 @@ func (j *Job) sweepManifests(ctx context.Context, user string, at time.Time) (ke
 		removed++
 		return nil
 	})
-	if behindIndex > 0 {
-		j.log.Error("retention: manifests newer than the index's last commit have no row; run rebuild-index",
-			"user", user, "manifests", behindIndex)
+	if lost > 0 {
+		j.log.Error("retention: manifests the index lacks have no row; keeping them until rebuild-index adds them",
+			"user", user, "manifests", lost)
 	}
-	return kept, removed, err
+	return kept, removed, lost, err
 }
 
 // removeBlobs deletes the library's blobs that nothing has referenced for

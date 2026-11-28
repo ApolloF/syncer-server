@@ -53,7 +53,7 @@ func (it rebuildItem) path() string {
 // size, so a PC that still has it uploads it again. Nothing is deleted.
 func (s *Service) Rebuild(ctx context.Context) (RebuildReport, error) {
 	var rep RebuildReport
-	lastCommit, err := metaInt(ctx, s.db, "last_commit")
+	lastCommit, from, err := s.IndexedUntil(ctx)
 	if err != nil {
 		return rep, err
 	}
@@ -86,7 +86,7 @@ func (s *Service) Rebuild(ctx context.Context) (RebuildReport, error) {
 		case m.PC == "" || m.CommittedAt.IsZero():
 			rep.Skipped = append(rep.Skipped, it.path()+": the manifest has no PC or commit time")
 			return nil
-		case !isCopyRef(m.ClientRef) && m.CommittedAt.Unix() < lastCommit:
+		case !mayBeLost(m, from):
 			// Older than the copy's last commit and not in it: removed
 			// before the copy was made, or a commit that never finished.
 			return nil
@@ -191,9 +191,67 @@ func (s *Service) Rebuild(ctx context.Context) (RebuildReport, error) {
 			}
 			copies = later
 		}
-		return setMeta(ctx, tx, "last_commit", newest)
+		if err := setMeta(ctx, tx, "last_commit", newest); err != nil {
+			return err
+		}
+		// What was left out was decided about: cleanup may remove it.
+		return setMeta(ctx, tx, MetaIndexedUntil, newest)
 	})
 	return rep, err
+}
+
+// MetaIndexedUntil is the meta key of a commit time before which every
+// restore point is in the index or was removed on purpose. Every retention
+// run sets it: to the last commit after a run that found no manifest the
+// index may have lost, else to the time that run started from (see
+// IndexedUntil). Rebuild-index moves it on after adding them. So commits
+// made after an older copy of the database was put back cannot move it
+// past the restore points that copy lacks.
+const MetaIndexedUntil = "indexed_until"
+
+// IndexedUntil returns the index's last commit and the commit time from
+// which on a manifest without a row may be a restore point the index lacks:
+// the earlier of the last commit and MetaIndexedUntil. A database that has
+// no MetaIndexedUntil yet uses its last commit, as rebuild-index always did.
+func (s *Service) IndexedUntil(ctx context.Context) (lastCommit, from int64, err error) {
+	if lastCommit, err = metaInt(ctx, s.db, "last_commit"); err != nil {
+		return 0, 0, err
+	}
+	var v string
+	err = s.db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, MetaIndexedUntil).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return lastCommit, lastCommit, nil
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	until, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return 0, 0, fmt.Errorf("meta %s: %w", MetaIndexedUntil, err)
+	}
+	return lastCommit, min(lastCommit, until), nil
+}
+
+// mayBeLost is rebuild-index's time rule for a manifest without a row: a
+// copy (it keeps its source's commit time), or one committed at or after
+// from (see IndexedUntil).
+func mayBeLost(m *protocol.Manifest, from int64) bool {
+	return isCopyRef(m.ClientRef) || m.CommittedAt.Unix() >= from
+}
+
+// Lost reports whether m, a manifest without a row, is a restore point the
+// index lacks and rebuild-index would add: mayBeLost, unless its PC has a
+// row with the same clientRef (a commit or copy retried after a crash).
+func (s *Service) Lost(ctx context.Context, m *protocol.Manifest, from int64) (bool, error) {
+	if !mayBeLost(m, from) {
+		return false, nil
+	}
+	if m.ClientRef == "" {
+		return true, nil
+	}
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM snapshots WHERE pc = ? AND client_ref = ?`, m.PC, m.ClientRef).Scan(&n)
+	return n == 0, err
 }
 
 func mapValues(m map[string]rebuildItem) []rebuildItem {
