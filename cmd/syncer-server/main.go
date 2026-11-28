@@ -22,6 +22,7 @@ import (
 	"github.com/ApolloF/syncer-server/internal/config"
 	"github.com/ApolloF/syncer-server/internal/db"
 	"github.com/ApolloF/syncer-server/internal/library"
+	"github.com/ApolloF/syncer-server/internal/retention"
 )
 
 var version = "dev"
@@ -63,13 +64,14 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 	}
 }
 
-func newHandler(apiHandler http.Handler) http.Handler {
+func newHandler(apiHandler http.Handler, ready ...readyCheck) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", apiHandler)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintln(w, "ok")
 	})
+	mux.Handle("GET /readyz", readyz(ready...))
 	return mux
 }
 
@@ -97,14 +99,22 @@ func serve(cfg config.Config) error {
 	if strings.HasPrefix(cfg.PublicURL, "http://") {
 		log.Warn("SYNCER_PUBLIC_URL is http://: the session cookie is sent without Secure; put the server behind an HTTPS proxy")
 	}
+	lib := library.New(idx, store, library.Options{MinFreeBytes: cfg.MinFreeBytes, Logger: log})
+	cleanup := retention.New(retention.Options{DB: idx, Store: store, Library: lib, Logger: log})
+	cleanupDone := make(chan struct{})
+	go func() { defer close(cleanupDone); cleanup.Loop(ctx) }()
+	defer func() { stop(); <-cleanupDone }() // before the index closes
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: newHandler(api.New(api.Options{
 			Auth:    svc,
-			Library: library.New(idx, store, library.Options{MinFreeBytes: cfg.MinFreeBytes, Logger: log}),
+			Library: lib,
 			Logger:  log,
 			Version: version,
-		}).Handler()),
+		}).Handler(),
+			readyCheck{"database", idx.PingContext},
+			readyCheck{"retention", cleanup.Check},
+		),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

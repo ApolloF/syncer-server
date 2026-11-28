@@ -74,8 +74,9 @@ type Service struct {
 	minFree int64
 	free    func() (int64, bool, error)
 
-	users   keyedMutex // one commit, copy or trash per library at a time
+	users   keyedMutex // one commit, copy, trash or cleanup per library at a time
 	uploads keyedMutex // one part per upload at a time
+	blobs   keyedMutex // a blob's file and row change together: store or delete
 
 	mu       sync.Mutex       // guards inflight and every quota check
 	inflight map[string]int64 // bytes reserved by writes not yet in the index, per user
