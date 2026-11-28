@@ -30,10 +30,10 @@ import (
 var version = "dev"
 
 func main() {
-	os.Exit(run(os.Args[1:], os.LookupEnv, os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], os.LookupEnv, os.Stdin, os.Stdout, os.Stderr))
 }
 
-func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
+func run(args []string, lookup func(string) (string, bool), stdin io.Reader, stdout, stderr io.Writer) int {
 	cmd := "serve"
 	if len(args) > 0 {
 		cmd = args[0]
@@ -69,6 +69,12 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 			return 2
 		}
 		return rebuildIndex(context.Background(), dataDir(lookup), stdout, stderr)
+	case "user":
+		if len(args) != 3 || args[1] != "reset-password" {
+			fmt.Fprintln(stderr, "syncer-server: usage: user reset-password <name> (the password comes on stdin)")
+			return 2
+		}
+		return resetPassword(context.Background(), dataDir(lookup), args[2], stdin, stdout, stderr)
 	case "healthcheck":
 		listen, _ := lookup("SYNCER_LISTEN")
 		if err := healthcheck(listen); err != nil {
@@ -129,20 +135,15 @@ func serve(cfg config.Config) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{
-		Addr: cfg.Listen,
-		Handler: observe(newHandler(api.New(api.Options{
-			Auth:    svc,
-			Library: lib,
-			Logger:  log,
-			Version: version,
-		}).Handler(), pages.Handler(),
-			readyCheck{"database", idx.PingContext},
-			readyCheck{"retention", cleanup.Check},
-		), cfg, log, counters),
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}
+	srv := publicServer(cfg.Listen, observe(newHandler(api.New(api.Options{
+		Auth:    svc,
+		Library: lib,
+		Logger:  log,
+		Version: version,
+	}).Handler(), pages.Handler(),
+		readyCheck{"database", idx.PingContext},
+		readyCheck{"retention", cleanup.Check},
+	), cfg, log, counters), publicLimits)
 	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServe() }()
 	if cfg.MetricsListen != "" {

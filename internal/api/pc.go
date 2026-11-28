@@ -229,8 +229,8 @@ func (a *API) appendUpload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	offset, err := strconv.ParseInt(r.Header.Get(protocol.HeaderUploadOffset), 10, 64)
-	if err != nil || offset < 0 {
+	offset, ok := parseOffset(r.Header.Get(protocol.HeaderUploadOffset))
+	if !ok {
 		writeError(w, protocol.CodeInvalid, "a part needs an Upload-Offset header")
 		return
 	}

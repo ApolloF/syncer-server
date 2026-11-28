@@ -208,7 +208,7 @@ func runCmd(t *testing.T, dir string, args ...string) (int, string) {
 		return "", false
 	}
 	var out, errb bytes.Buffer
-	code := run(args, lookup, &out, &errb)
+	code := run(args, lookup, nil, &out, &errb)
 	return code, out.String() + errb.String()
 }
 

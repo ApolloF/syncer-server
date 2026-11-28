@@ -328,3 +328,34 @@ func (s *Service) ClearCookie() *http.Cookie {
 
 // CookieName is the session cookie's name.
 func (s *Service) CookieName() string { return s.cookieName }
+
+// ResetPassword sets a new password for the user called name. It is for
+// the server's operator (the user reset-password command), so it needs no
+// old password: it ends every session of the user, drops their open
+// invites, appends password-changed to security.log and writes
+// password_reset to the audit table. It also lets in again a user whose
+// password a restored database copy no longer had.
+func (s *Service) ResetPassword(ctx context.Context, by, name, password string) error {
+	if err := validPassword(password); err != nil {
+		return err
+	}
+	hash, err := s.hashPassword(ctx, password)
+	if err != nil {
+		return err
+	}
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		var id, cur string
+		err := tx.QueryRowContext(ctx, `SELECT id, pw_hash FROM users WHERE name = ?`, name).Scan(&id, &cur)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		at, err := s.setPassword(ctx, tx, id, hash, cur)
+		if err != nil {
+			return err
+		}
+		return s.audit(ctx, tx, at, event{name: "password_reset", user: id, addr: by})
+	})
+}
