@@ -82,6 +82,7 @@ CREATE TABLE snapshots (
 	pin_reason   TEXT NOT NULL DEFAULT '',
 	copied       INTEGER NOT NULL DEFAULT 0,
 	expired      INTEGER NOT NULL DEFAULT 0,
+	manifest_bytes INTEGER NOT NULL DEFAULT 0,
 	UNIQUE (pc, client_ref)
 ) STRICT;
 CREATE INDEX snapshots_game ON snapshots (user, game, committed_at);

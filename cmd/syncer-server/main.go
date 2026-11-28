@@ -21,6 +21,7 @@ import (
 	"github.com/ApolloF/syncer-server/internal/blobstore"
 	"github.com/ApolloF/syncer-server/internal/config"
 	"github.com/ApolloF/syncer-server/internal/db"
+	"github.com/ApolloF/syncer-server/internal/library"
 )
 
 var version = "dev"
@@ -75,7 +76,7 @@ func newHandler(apiHandler http.Handler) http.Handler {
 func serve(cfg config.Config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	idx, err := openStorage(ctx, cfg.DataDir)
+	idx, store, err := openStorage(ctx, cfg.DataDir)
 	if err != nil {
 		return err
 	}
@@ -97,8 +98,13 @@ func serve(cfg config.Config) error {
 		log.Warn("SYNCER_PUBLIC_URL is http://: the session cookie is sent without Secure; put the server behind an HTTPS proxy")
 	}
 	srv := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           newHandler(api.New(svc, log).Handler()),
+		Addr: cfg.Listen,
+		Handler: newHandler(api.New(api.Options{
+			Auth:    svc,
+			Library: library.New(idx, store, library.Options{MinFreeBytes: cfg.MinFreeBytes, Logger: log}),
+			Logger:  log,
+			Version: version,
+		}).Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

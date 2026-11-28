@@ -11,7 +11,7 @@ import (
 
 func TestOpenStorageOnEmptyFolder(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "data")
-	idx, err := openStorage(context.Background(), dir)
+	idx, _, err := openStorage(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/ApolloF/syncer-server/internal/auth"
 	"github.com/ApolloF/syncer-server/internal/db"
+	"github.com/ApolloF/syncer-server/protocol"
 )
 
 var ctx = context.Background()
@@ -61,11 +62,11 @@ func pairPC(t *testing.T, svc *auth.Service, sess string, name string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := do(t, New(svc, nil).Handler(), "POST", "/api/v1/pair", "", `{"code":"`+code+`","name":"`+name+`"}`)
+	rec := do(t, New(Options{Auth: svc}).Handler(), "POST", "/api/v1/pair", "", `{"code":"`+code+`","name":"`+name+`"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("pair: %d %s", rec.Code, rec.Body)
 	}
-	var p pairResponse
+	var p protocol.Paired
 	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || p.Token == "" || p.User != "florian" || p.PC == "" {
 		t.Fatalf("pair answer %s: %v", rec.Body, err)
 	}
@@ -134,7 +135,7 @@ func checkRoutes(a *API, routes []route) []string {
 func TestEveryRouteNeedsTheLibraryMiddleware(t *testing.T) {
 	t.Parallel()
 	svc, _ := newService(t)
-	a := New(svc, nil)
+	a := New(Options{Auth: svc})
 	if bad := checkRoutes(a, a.routes()); len(bad) > 0 {
 		t.Fatalf("routes outside the library middleware:\n%s", strings.Join(bad, "\n"))
 	}
@@ -144,14 +145,14 @@ func TestEveryRouteNeedsTheLibraryMiddleware(t *testing.T) {
 func TestRouteWalkCatchesAnOpenHandler(t *testing.T) {
 	t.Parallel()
 	svc, _ := newService(t)
-	a := New(svc, nil)
+	a := New(Options{Auth: svc})
 	ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
 	routes := append(a.routes(),
-		route{pattern: "GET /api/v1/games/{id}/snapshots", public: true, handler: ok},
-		route{pattern: "GET /api/v1/library", handler: ok},
+		route{pattern: "GET /api/v1/test/{id}/open", public: true, handler: ok},
+		route{pattern: "GET /api/v1/test/closed", handler: ok},
 	)
 	bad := checkRoutes(a, routes)
-	if len(bad) != 2 || !strings.HasPrefix(bad[0], "GET /api/v1/games/{id}/snapshots") {
+	if len(bad) != 2 || !strings.HasPrefix(bad[0], "GET /api/v1/test/{id}/open") {
 		t.Fatalf("want the open route reported twice, got %q", bad)
 	}
 }
@@ -159,7 +160,7 @@ func TestRouteWalkCatchesAnOpenHandler(t *testing.T) {
 func TestPairHandler(t *testing.T) {
 	t.Parallel()
 	svc, d, sess := newAdmin(t)
-	h := New(svc, nil).Handler()
+	h := New(Options{Auth: svc}).Handler()
 	token := pairPC(t, svc, sess, "Desk")
 	var hash string
 	if err := d.QueryRowContext(ctx, `SELECT token_hash FROM pcs WHERE name = 'Desk'`).Scan(&hash); err != nil || hash == token {
@@ -180,7 +181,7 @@ func TestPairHandler(t *testing.T) {
 func TestPairRateLimited(t *testing.T) {
 	t.Parallel()
 	svc, _ := newService(t)
-	h := New(svc, nil).Handler()
+	h := New(Options{Auth: svc}).Handler()
 	var rec *httptest.ResponseRecorder
 	for range 6 {
 		rec = do(t, h, "POST", "/api/v1/pair", "", `{"code":"AAAAAAAAAAAAAAAAAAAAAA","name":"Desk"}`)
@@ -193,7 +194,7 @@ func TestPairRateLimited(t *testing.T) {
 func TestRemovedPCGets401(t *testing.T) {
 	t.Parallel()
 	svc, _, sess := newAdmin(t)
-	h := New(svc, nil).Handler()
+	h := New(Options{Auth: svc}).Handler()
 
 	// The PC unpairs itself; its next call is refused.
 	self := pairPC(t, svc, sess, "Laptop")
@@ -221,7 +222,7 @@ func TestRemovedPCGets401(t *testing.T) {
 func TestUnknownAPIPathIs404(t *testing.T) {
 	t.Parallel()
 	svc, _ := newService(t)
-	rec := do(t, New(svc, nil).Handler(), "GET", "/api/v1/nothing", "", "")
+	rec := do(t, New(Options{Auth: svc}).Handler(), "GET", "/api/v1/nothing", "", "")
 	if rec.Code != http.StatusNotFound || errorCode(t, rec) != "not_found" {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

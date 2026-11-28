@@ -56,3 +56,21 @@ func TestSetupToken(t *testing.T) {
 		t.Fatalf("got %+v, %v", c, err)
 	}
 }
+
+func TestLoadMinFree(t *testing.T) {
+	base := map[string]string{"SYNCER_PUBLIC_URL": "https://saves.example.com"}
+	c, err := Load(env(base))
+	if err != nil || c.MinFreeBytes != 2<<30 {
+		t.Fatalf("default: %d, %v", c.MinFreeBytes, err)
+	}
+	base["SYNCER_MIN_FREE_GIB"] = "0.5"
+	if c, err = Load(env(base)); err != nil || c.MinFreeBytes != 1<<29 {
+		t.Fatalf("0.5: %d, %v", c.MinFreeBytes, err)
+	}
+	for _, bad := range []string{"-1", "lots", "NaN"} {
+		base["SYNCER_MIN_FREE_GIB"] = bad
+		if _, err := Load(env(base)); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
