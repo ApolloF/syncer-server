@@ -108,6 +108,9 @@ func (m *Manifest) Validate() error {
 	if err := ValidGameID(m.Game); err != nil {
 		return err
 	}
+	if !encodableTime(m.SavedAt) || !encodableTime(m.CommittedAt) {
+		return errors.New("savedAt and committedAt must be in the years 0 to 9999 UTC")
+	}
 	if m.Kind != KindAuto && m.Kind != KindProtect {
 		return fmt.Errorf("kind %q is not %q or %q", m.Kind, KindAuto, KindProtect)
 	}
@@ -141,6 +144,13 @@ func (m *Manifest) Validate() error {
 		return fmt.Errorf("tree is %q, the files hash to %q", m.Tree, want)
 	}
 	return nil
+}
+
+// encodableTime: JSON holds years 0 to 9999 only, and a manifest is stored
+// in UTC, so "0000-01-01T00:30:00+01:00" parses but could not be written.
+func encodableTime(t time.Time) bool {
+	y := t.UTC().Year()
+	return t.IsZero() || (y >= 0 && y <= 9999)
 }
 
 // ErrManifestTooLarge is returned by DecodeManifest for a body over
