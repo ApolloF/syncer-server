@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ApolloF/syncer-server/internal/db"
@@ -43,6 +44,11 @@ const (
 	defaultQuota = 10 << 30
 	// seenEvery is how often a session or PC writes its last-seen time.
 	seenEvery = time.Minute
+	// failAuditPerMinute bounds the audit rows that refused credentials
+	// write, server-wide. Past it a refusal gets only its auth_failed log
+	// line, so a flood from many addresses cannot grow the database (and
+	// hold its write lock) without end.
+	failAuditPerMinute = 30
 )
 
 // Roles of a user.
@@ -98,14 +104,16 @@ type Service struct {
 	secure     bool
 	setupToken string
 
-	pw        hasher
-	hashSlots chan struct{}
-	dummyOnce sync.Once
-	dummy     string
+	pw          hasher
+	hashSlots   chan struct{}
+	hashWaiting atomic.Int32 // tries in slot, waiting or about to hash
+	dummyOnce   sync.Once
+	dummy       string
 
 	webTries  *window  // login, setup, invite: tries per address
 	pairTries *window  // pair: tries per address
 	names     *lockout // login failures per user name
+	failRows  *budget  // audit rows of refused credentials
 }
 
 // New returns a Service on the index d.
@@ -132,6 +140,7 @@ func New(d *db.DB, o Options) (*Service, error) {
 		webTries:   newWindow(AddrTries, AddrWindow),
 		pairTries:  newWindow(AddrTries, AddrWindow),
 		names:      newLockout(NameFailures, NameWindow, NameLock),
+		failRows:   &budget{max: failAuditPerMinute},
 	}
 	s.cookieName = "syncer_session"
 	if s.secure {
@@ -226,14 +235,14 @@ func (s *Service) audit(ctx context.Context, ex execer, at int64, e event) error
 }
 
 // failed records a refused credential: an auth_failed log line and, unless
-// the address limit refused it (which would let a flood write rows), an
-// audit row.
+// the address limit refused it or failAuditPerMinute rows were written this
+// minute (either would let a flood write rows), an audit row.
 func (s *Service) failed(ctx context.Context, kind, addr, name, reason string) {
 	if len(name) > maxNameBytes {
 		name = name[:maxNameBytes]
 	}
 	s.log.Warn("auth_failed", "kind", kind, "addr", addr, "user", name, "reason", reason)
-	if reason == "rate_limited" {
+	if reason == "rate_limited" || !s.failRows.take(s.now()) {
 		return
 	}
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO audit (at, user, addr, event, detail) VALUES (?, ?, ?, ?, ?)`,

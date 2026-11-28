@@ -1,6 +1,7 @@
 package db
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -180,16 +181,11 @@ func TestNightlyBackup(t *testing.T) {
 	start := time.Date(2026, 11, 20, 3, 0, 0, 0, time.UTC)
 	var last string
 	for day := range 10 {
-		p, err := d.Backup(ctx, backups, start.AddDate(0, 0, day))
-		if err != nil {
-			t.Fatal(err)
+		p, made, err := d.Backup(ctx, backups, start.AddDate(0, 0, day))
+		if err != nil || !made {
+			t.Fatalf("day %d: made %v, %v", day, made, err)
 		}
 		last = p
-	}
-	// A second copy on the same day replaces the first.
-	mustExec(t, d, `INSERT INTO users (id, name, role, quota_bytes, created) VALUES ('u2', 'sam', 'user', 1, 1)`)
-	if p, err := d.Backup(ctx, backups, start.AddDate(0, 0, 9).Add(time.Hour)); err != nil || p != last {
-		t.Fatalf("same-day copy %q %v", p, err)
 	}
 	_ = os.WriteFile(filepath.Join(backups, "notes.txt"), nil, 0o600) // not ours, left alone
 
@@ -215,7 +211,76 @@ func TestNightlyBackup(t *testing.T) {
 	if err := c.QueryRowContext(ctx, `PRAGMA integrity_check`).Scan(&ok); err != nil || ok != "ok" {
 		t.Fatalf("integrity_check %q %v", ok, err)
 	}
-	if n := count(t, c, `SELECT count(*) FROM users`); n != 2 {
+	if n := count(t, c, `SELECT count(*) FROM users`); n != 1 {
+		t.Fatalf("copy has %d users", n)
+	}
+}
+
+// A restart later the same day (say after the database was damaged) must not
+// replace the day's copy.
+func TestBackupKeepsTheDaysCopy(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	live := filepath.Join(dir, "syncer-server.db")
+	d := openDB(t, live)
+	mustExec(t, d, `INSERT INTO users (id, name, role, quota_bytes, created) VALUES ('u1', 'florian', 'admin', 1, 1)`)
+	backups := filepath.Join(dir, "db-backups")
+	now := time.Date(2026, 11, 28, 1, 0, 0, 0, time.UTC)
+	first, made, err := d.Backup(ctx, backups, now)
+	if err != nil || !made {
+		t.Fatalf("first copy: made %v, %v", made, err)
+	}
+	before, err := os.ReadFile(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	again := openDB(t, live)
+	mustExec(t, again, `DELETE FROM users`)
+	mustExec(t, again, `INSERT INTO users (id, name, role, quota_bytes, created) VALUES ('u2', 'sam', 'user', 1, 1)`)
+	p, made, err := again.Backup(ctx, backups, now.Add(20*time.Hour))
+	if err != nil || made || p != first {
+		t.Fatalf("same-day copy %q, made %v, %v", p, made, err)
+	}
+	after, err := os.ReadFile(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("the day's copy changed")
+	}
+	entries, _ := os.ReadDir(backups)
+	if len(entries) != 1 {
+		t.Fatalf("%d files in the backup folder", len(entries))
+	}
+	if _, made, err := again.Backup(ctx, backups, now.AddDate(0, 0, 1)); err != nil || !made {
+		t.Fatalf("next day: made %v, %v", made, err)
+	}
+}
+
+// A database without users has nothing a copy could bring back; the first
+// copy waits for the admin, so it is not one that knows no users.
+func TestBackupWaitsForAUser(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	d := openDB(t, filepath.Join(dir, "syncer-server.db"))
+	backups := filepath.Join(dir, "db-backups")
+	now := time.Date(2026, 11, 28, 1, 0, 0, 0, time.UTC)
+	if _, made, err := d.Backup(ctx, backups, now); !errors.Is(err, ErrNoUsers) || made {
+		t.Fatalf("made %v, %v", made, err)
+	}
+	if entries, _ := os.ReadDir(backups); len(entries) != 0 {
+		t.Fatalf("%d files in the backup folder", len(entries))
+	}
+	mustExec(t, d, `INSERT INTO users (id, name, role, quota_bytes, created) VALUES ('u1', 'florian', 'admin', 1, 1)`)
+	p, made, err := d.Backup(ctx, backups, now.Add(time.Hour))
+	if err != nil || !made {
+		t.Fatalf("made %v, %v", made, err)
+	}
+	if n := count(t, openDB(t, p), `SELECT count(*) FROM users`); n != 1 {
 		t.Fatalf("copy has %d users", n)
 	}
 }
@@ -224,6 +289,7 @@ func TestBackupWhileWriting(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	d := openDB(t, filepath.Join(dir, "syncer-server.db"))
+	mustExec(t, d, `INSERT INTO users (id, name, role, quota_bytes, created) VALUES ('u1', 'florian', 'admin', 1, 1)`)
 	done := make(chan error)
 	go func() {
 		for i := range 50 {
@@ -234,7 +300,7 @@ func TestBackupWhileWriting(t *testing.T) {
 		}
 		done <- nil
 	}()
-	p, err := d.Backup(ctx, filepath.Join(dir, "db-backups"), time.Now())
+	p, _, err := d.Backup(ctx, filepath.Join(dir, "db-backups"), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

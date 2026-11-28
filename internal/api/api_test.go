@@ -101,9 +101,11 @@ var publicRoutes = map[string]bool{"GET /api/v1/server": true, "POST /api/v1/pai
 
 var wildcard = regexp.MustCompile(`\{[^}]*\}`)
 
-// checkRoutes walks a route table through the mux built from it: every
-// route must answer 401 unauthorized to a request without a token and to
-// one with an unknown token, unless it is server or pair.
+// checkRoutes walks a route table through the mux built from it: only
+// server and pair may skip the library middleware, and every other route
+// must answer 401 unauthorized to a request without a token and to one with
+// an unknown token. The first check catches a route that skips the
+// middleware but answers 401 itself.
 func checkRoutes(a *API, routes []route) []string {
 	h := a.mux(routes)
 	var bad []string
@@ -115,6 +117,9 @@ func checkRoutes(a *API, routes []route) []string {
 		}
 		if publicRoutes[rt.pattern] {
 			continue
+		}
+		if rt.public {
+			bad = append(bad, rt.pattern+": outside the library middleware")
 		}
 		path = wildcard.ReplaceAllString(strings.TrimSuffix(path, "{$}"), "x")
 		for _, token := range []string{"", "unknown-token"} {
@@ -141,19 +146,33 @@ func TestEveryRouteNeedsTheLibraryMiddleware(t *testing.T) {
 	}
 }
 
-// The walk itself catches a handler outside the middleware.
+// The walk itself catches a handler outside the middleware, also one that
+// checks a token of its own and so answers 401 like the middleware.
 func TestRouteWalkCatchesAnOpenHandler(t *testing.T) {
 	t.Parallel()
 	svc, _ := newService(t)
 	a := New(Options{Auth: svc})
 	ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
+	own := func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer its-own-token" {
+			writeError(w, protocol.CodeUnauthorized, "no")
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}
 	routes := append(a.routes(),
 		route{pattern: "GET /api/v1/test/{id}/open", public: true, handler: ok},
+		route{pattern: "GET /api/v1/test/own", public: true, handler: own},
 		route{pattern: "GET /api/v1/test/closed", handler: ok},
 	)
-	bad := checkRoutes(a, routes)
-	if len(bad) != 2 || !strings.HasPrefix(bad[0], "GET /api/v1/test/{id}/open") {
-		t.Fatalf("want the open route reported twice, got %q", bad)
+	reported := map[string]int{}
+	for _, b := range checkRoutes(a, routes) {
+		pattern, _, _ := strings.Cut(b, ":")
+		pattern, _, _ = strings.Cut(pattern, " answered")
+		reported[pattern]++
+	}
+	if reported["GET /api/v1/test/{id}/open"] == 0 || reported["GET /api/v1/test/own"] == 0 || len(reported) != 2 {
+		t.Fatalf("want the open and the self-checking route reported, got %v", reported)
 	}
 }
 
