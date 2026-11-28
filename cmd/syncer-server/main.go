@@ -6,15 +6,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/ApolloF/syncer-server/internal/api"
+	"github.com/ApolloF/syncer-server/internal/auth"
+	"github.com/ApolloF/syncer-server/internal/blobstore"
 	"github.com/ApolloF/syncer-server/internal/config"
+	"github.com/ApolloF/syncer-server/internal/db"
 )
 
 var version = "dev"
@@ -56,8 +62,9 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 	}
 }
 
-func newHandler() http.Handler {
+func newHandler(apiHandler http.Handler) http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("/api/v1/", apiHandler)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintln(w, "ok")
@@ -73,9 +80,25 @@ func serve(cfg config.Config) error {
 		return err
 	}
 	defer func() { _ = idx.Close() }()
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	svc, err := auth.New(idx, auth.Options{
+		PublicURL:   cfg.PublicURL,
+		SecurityLog: db.NewSecurityLog(filepath.Join(cfg.DataDir, blobstore.SecurityLogFile)),
+		SetupToken:  cfg.SetupToken,
+		Logger:      log,
+	})
+	if err != nil {
+		return err
+	}
+	if err := announceSetup(ctx, os.Stdout, svc, cfg); err != nil {
+		return err
+	}
+	if strings.HasPrefix(cfg.PublicURL, "http://") {
+		log.Warn("SYNCER_PUBLIC_URL is http://: the session cookie is sent without Secure; put the server behind an HTTPS proxy")
+	}
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           newHandler(),
+		Handler:           newHandler(api.New(svc, log).Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
@@ -92,6 +115,21 @@ func serve(cfg config.Config) error {
 	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	return nil
+}
+
+// announceSetup prints where to set up the server while no user exists,
+// with the setup token unless it came from SYNCER_SETUP_TOKEN.
+func announceSetup(ctx context.Context, w io.Writer, svc *auth.Service, cfg config.Config) error {
+	token, open, err := svc.SetupToken(ctx)
+	if err != nil || !open {
+		return err
+	}
+	if cfg.SetupToken != "" {
+		fmt.Fprintf(w, "no users yet: open %s/setup and use SYNCER_SETUP_TOKEN\n", cfg.PublicURL)
+		return nil
+	}
+	fmt.Fprintf(w, "no users yet: open %s/setup and use this setup token: %s\n", cfg.PublicURL, token)
 	return nil
 }
 

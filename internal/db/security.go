@@ -151,10 +151,12 @@ func applySecurityEvent(ctx context.Context, tx *sql.Tx, ev SecurityEvent) error
 			`DELETE FROM users WHERE id = :id`,
 		}
 	case EventPasswordChanged:
-		// Only a database older than the change: its sessions go and the
-		// old password stops working until user reset-password sets a new one.
+		// Only a database older than the change: its sessions and open
+		// invites go (an invite used after the copy must not work twice) and
+		// the old password stops working until user reset-password sets a new one.
 		stmts = []string{
 			`DELETE FROM sessions WHERE user = :id AND EXISTS (SELECT 1 FROM users WHERE id = :id AND pw_changed < :at)`,
+			`DELETE FROM invites WHERE user = :id AND EXISTS (SELECT 1 FROM users WHERE id = :id AND pw_changed < :at)`,
 			`UPDATE users SET pw_hash = '', pw_changed = :at WHERE id = :id AND pw_changed < :at`,
 		}
 	}

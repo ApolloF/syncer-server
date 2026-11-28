@@ -10,10 +10,15 @@ import (
 
 // Config holds the settings the skeleton needs; later tasks add the rest.
 type Config struct {
-	PublicURL string
-	DataDir   string
-	Listen    string
+	PublicURL  string
+	DataDir    string
+	Listen     string
+	SetupToken string // SYNCER_SETUP_TOKEN; empty: the server makes one
 }
+
+// minSetupToken is the shortest SYNCER_SETUP_TOKEN accepted: setup is the
+// one way to become admin without a password.
+const minSetupToken = 20
 
 // Load builds a Config from a lookup function such as os.LookupEnv.
 func Load(lookup func(string) (string, bool)) (Config, error) {
@@ -24,12 +29,16 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		return def
 	}
 	c := Config{
-		PublicURL: get("SYNCER_PUBLIC_URL", ""),
-		DataDir:   get("SYNCER_DATA", "/data"),
-		Listen:    get("SYNCER_LISTEN", ":8080"),
+		PublicURL:  get("SYNCER_PUBLIC_URL", ""),
+		DataDir:    get("SYNCER_DATA", "/data"),
+		Listen:     get("SYNCER_LISTEN", ":8080"),
+		SetupToken: get("SYNCER_SETUP_TOKEN", ""),
 	}
 	if err := checkPublicURL(c.PublicURL); err != nil {
 		return Config{}, err
+	}
+	if c.SetupToken != "" && len(c.SetupToken) < minSetupToken {
+		return Config{}, fmt.Errorf("SYNCER_SETUP_TOKEN is too short: use at least %d characters, or leave it unset and the server prints one", minSetupToken)
 	}
 	c.PublicURL = strings.TrimSuffix(c.PublicURL, "/")
 	return c, nil
