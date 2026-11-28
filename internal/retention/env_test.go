@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -204,4 +205,32 @@ func (e *env) meta(key string) time.Time {
 		e.t.Fatal(err)
 	}
 	return v
+}
+
+// rowless writes a manifest of game stardew that has no row, as a restored
+// older copy of the index leaves it, last written at mod.
+func (e *env) rowless(user, pc, ref string, committed, mod time.Time, files ...protocol.File) string {
+	e.t.Helper()
+	key := blobstore.GameKey("stardew")
+	id := blobstore.NewSnapshotID(committed)
+	m := &protocol.Manifest{Format: 1, Game: "stardew", Kind: protocol.KindAuto, PC: pc, CommittedAt: committed,
+		SavedAt: committed, ClientRef: ref, Files: append([]protocol.File{}, files...)}
+	m.Tree = protocol.TreeHash(m.Files)
+	data, err := protocol.MarshalManifest(m)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := e.store.WriteManifest(user, key, id, data); err != nil {
+		e.t.Fatal(err)
+	}
+	p := filepath.Join(e.store.Dir(), "libraries", user, "manifests", key, id+".json")
+	if err := os.Chtimes(p, mod, mod); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
+func (e *env) manifestExists(user, id string) bool {
+	_, err := e.store.ReadManifest(user, blobstore.GameKey("stardew"), id)
+	return err == nil
 }
