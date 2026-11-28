@@ -74,3 +74,21 @@ func TestLoadMinFree(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadScrubMBPS(t *testing.T) {
+	base := map[string]string{"SYNCER_PUBLIC_URL": "https://saves.example.com"}
+	c, err := Load(env(base))
+	if err != nil || c.ScrubMBPS != 50 {
+		t.Fatalf("default: %d, %v", c.ScrubMBPS, err)
+	}
+	base["SYNCER_SCRUB_MBPS"] = "200"
+	if c, err = Load(env(base)); err != nil || c.ScrubMBPS != 200 {
+		t.Fatalf("200: %d, %v", c.ScrubMBPS, err)
+	}
+	for _, bad := range []string{"0", "-5", "1.5", "fast"} {
+		base["SYNCER_SCRUB_MBPS"] = bad
+		if _, err := Load(env(base)); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

@@ -18,9 +18,15 @@ type Config struct {
 	// MinFreeBytes is SYNCER_MIN_FREE_GIB (default 2): below this much free
 	// disk every upload is refused.
 	MinFreeBytes int64
+	// ScrubMBPS is SYNCER_SCRUB_MBPS (default 50): the scrub reads at most
+	// this many megabytes per second.
+	ScrubMBPS int
 }
 
-const defaultMinFreeGiB = 2
+const (
+	defaultMinFreeGiB = 2
+	defaultScrubMBPS  = 50
+)
 
 // minSetupToken is the shortest SYNCER_SETUP_TOKEN accepted: setup is the
 // one way to become admin without a password.
@@ -48,6 +54,11 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		return Config{}, errors.New("SYNCER_MIN_FREE_GIB is not a number of GiB, like 2")
 	}
 	c.MinFreeBytes = int64(gib * (1 << 30))
+	mbps, err := strconv.Atoi(get("SYNCER_SCRUB_MBPS", strconv.Itoa(defaultScrubMBPS)))
+	if err != nil || mbps < 1 || mbps > 100_000 {
+		return Config{}, errors.New("SYNCER_SCRUB_MBPS is not a whole number of megabytes per second, like 50")
+	}
+	c.ScrubMBPS = mbps
 	if c.SetupToken != "" && len(c.SetupToken) < minSetupToken {
 		return Config{}, fmt.Errorf("SYNCER_SETUP_TOKEN is too short: use at least %d characters, or leave it unset and the server prints one", minSetupToken)
 	}
