@@ -39,7 +39,7 @@ func TestServeStopsOnBadPublicURL(t *testing.T) {
 			}
 			return "", false
 		}
-		if code := run([]string{"serve"}, lookup, &out, &errb); code != 1 {
+		if code := run([]string{"serve"}, lookup, nil, &out, &errb); code != 1 {
 			t.Fatalf("code %d for %q", code, v)
 		}
 		msg := strings.TrimSpace(errb.String())

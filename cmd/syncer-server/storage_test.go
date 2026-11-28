@@ -35,7 +35,7 @@ func TestServeRefusesNewerDataVersion(t *testing.T) {
 	}
 	lookup := func(k string) (string, bool) { v, ok := env[k]; return v, ok }
 	var out, errb bytes.Buffer
-	if code := run([]string{"serve"}, lookup, &out, &errb); code != 1 {
+	if code := run([]string{"serve"}, lookup, nil, &out, &errb); code != 1 {
 		t.Fatalf("code %d", code)
 	}
 	msg := strings.TrimSpace(errb.String())
