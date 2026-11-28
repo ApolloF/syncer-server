@@ -12,7 +12,3 @@
 *.token
 *.pem
 *.key
-
-AGENTS.md
-CLAUDE.md
-.claude/
