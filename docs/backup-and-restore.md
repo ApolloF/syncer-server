@@ -22,6 +22,8 @@ The folder must be on a local filesystem, not NFS or SMB (SQLite's locking needs
 3. Start it: `docker compose start syncer-server`. `/readyz` should answer `{"status":"ok"}`, you can sign in, and the Games page lists your games.
 4. Check every blob and restore point (stop the server for this): `docker compose run --rm syncer-server verify`. It ends with "every restore point can be restored", or lists the ones that can't be.
 
+If the server's log says that manifests the index lacks have no row, the database in your copy is older than some restore points: stop the server and run `rebuild-index` (step 7). The server keeps those restore points until then.
+
 If the server does not start, or `verify` reports the database as damaged, use the nightly copy:
 
 5. With the server stopped, move `syncer-server.db`, `syncer-server.db-wal` and `syncer-server.db-shm` out of the data folder.
