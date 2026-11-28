@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"sync"
@@ -68,11 +69,18 @@ func (b *rateBody) Read(p []byte) (int, error) {
 		return n, err
 	}
 	b.n += int64(n)
-	if err != nil {
-		// The whole body is in (or the read failed): the server sets the
-		// deadlines of the next request itself.
+	if errors.Is(err, io.EOF) {
+		// The whole body is in: the server sets the deadlines of the next
+		// request itself.
 		b.done = true
 		_ = b.rc.SetReadDeadline(time.Time{})
+		return n, err
+	}
+	if err != nil {
+		// Cut off (or broken): the deadline stays in the past, so the
+		// server's own read of what is left fails at once and it drops
+		// the connection instead of waiting on the client.
+		b.done = true
 		return n, err
 	}
 	b.extend()

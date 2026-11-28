@@ -127,21 +127,25 @@ func TestSlowHeadersAreCut(t *testing.T) {
 
 func TestSlowBodyIsCut(t *testing.T) {
 	l := scaled(publicLimits, timeScale())
+	burst := 2 * l.bodyRate * int64(l.bodyGrace/time.Second+1)
 	cases := []struct {
 		name  string
+		size  int64   // Content-Length
 		first int64   // bytes sent at once
 		rate  float64 // then this share of the minimum rate
 		limit func() time.Duration
 	}{
 		// Half the minimum rate: cut when the grace ends.
-		{"trickle", 0, 0.5, func() time.Duration { return l.bodyGrace }},
+		{"trickle", 16 << 20, 0, 0.5, func() time.Duration { return l.bodyGrace }},
 		// Nothing at all after the headers.
-		{"stall", 0, 0, func() time.Duration { return l.bodyGrace }},
+		{"stall", 16 << 20, 0, 0, func() time.Duration { return l.bodyGrace }},
+		// A small body, so little is left that the server would read the
+		// rest itself after the handler: that read must not hang either.
+		{"stall of a small body", 64 << 10, 10, 0, func() time.Duration { return l.bodyGrace }},
 		// A fast start buys time, then a stall: cut once the average drops
 		// below the minimum, at first/rate.
-		{"stall after a burst", 2 * l.bodyRate * int64(l.bodyGrace/time.Second+1), 0, func() time.Duration {
-			n := 2 * l.bodyRate * int64(l.bodyGrace/time.Second+1)
-			return time.Duration(float64(n) / float64(l.bodyRate) * float64(time.Second))
+		{"stall after a burst", 16 << 20, burst, 0, func() time.Duration {
+			return time.Duration(float64(burst) / float64(l.bodyRate) * float64(time.Second))
 		}},
 	}
 	for _, c := range cases {
@@ -152,7 +156,7 @@ func TestSlowBodyIsCut(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = conn.Close() }()
-			size := int64(16 << 20)
+			size := c.size
 			if _, err := fmt.Fprintf(conn, "PUT /x HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n", size); err != nil {
 				t.Fatal(err)
 			}
@@ -173,6 +177,13 @@ func TestSlowBodyIsCut(t *testing.T) {
 					t.Fatalf("body read ended with %v after %d bytes, want a timeout", res.err, res.n)
 				}
 				within(t, c.name, res.elapsed, c.limit())
+				// And the server lets go of the connection.
+				_ = conn.SetReadDeadline(time.Now().Add(c.limit() + time.Second))
+				_, err := io.Copy(io.Discard, conn)
+				var ce net.Error
+				if errors.As(err, &ce) && ce.Timeout() {
+					t.Fatal("the server kept the connection open after cutting the body")
+				}
 			case <-time.After(c.limit() * 4):
 				t.Fatal("slow body was not cut")
 			}
