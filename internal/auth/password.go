@@ -14,14 +14,17 @@ import (
 )
 
 // argon2id parameters from docs/design.md: 64 MiB, 3 passes. At most
-// maxHashes run at once, so a burst of logins cannot exhaust memory.
+// maxHashes run at once, so a burst of logins cannot exhaust memory, and at
+// most maxHashWaiting tries wait for one, so a flood of them cannot pile up
+// requests that are never cut off.
 const (
-	argonMemory  = 64 * 1024 // KiB
-	argonPasses  = 3
-	argonThreads = 4
-	argonKeyLen  = 32
-	argonSaltLen = 16
-	maxHashes    = 2
+	argonMemory    = 64 * 1024 // KiB
+	argonPasses    = 3
+	argonThreads   = 4
+	argonKeyLen    = 32
+	argonSaltLen   = 16
+	maxHashes      = 2
+	maxHashWaiting = 32
 
 	minPassword = 10   // runes
 	maxPassword = 1024 // bytes
@@ -76,8 +79,14 @@ func (argon2id) verify(password, encoded string) bool {
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
-// slot waits for one of the maxHashes hashing slots.
+// slot waits for one of the maxHashes hashing slots. With maxHashWaiting
+// tries already waiting it answers ErrRateLimited at once.
 func (s *Service) slot(ctx context.Context) (release func(), err error) {
+	if s.hashWaiting.Add(1) > maxHashWaiting {
+		s.hashWaiting.Add(-1)
+		return nil, ErrRateLimited
+	}
+	defer s.hashWaiting.Add(-1)
 	select {
 	case s.hashSlots <- struct{}{}:
 		return func() { <-s.hashSlots }, nil

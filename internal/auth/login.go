@@ -116,8 +116,8 @@ func (s *Service) Login(ctx context.Context, addr, name, password string) (sessi
 		s.failed(ctx, "login", addr, name, "locked")
 		return "", ErrLoginFailed
 	}
-	ok := false
-	defer func() { s.names.end(key, s.now(), !ok) }()
+	try := tryAbandoned
+	defer func() { s.names.end(key, s.now(), try) }()
 
 	var id, hash string
 	err = s.db.QueryRowContext(ctx, `SELECT id, pw_hash FROM users WHERE name = ?`, name).Scan(&id, &hash)
@@ -133,6 +133,7 @@ func (s *Service) Login(ctx context.Context, addr, name, password string) (sessi
 		return "", err
 	}
 	if !match {
+		try = tryFailed
 		s.failed(ctx, "login", addr, name, "bad_password")
 		return "", ErrLoginFailed
 	}
@@ -147,7 +148,7 @@ func (s *Service) Login(ctx context.Context, addr, name, password string) (sessi
 	if err != nil {
 		return "", err
 	}
-	ok = true
+	try = trySucceeded
 	return sessionToken, nil
 }
 
@@ -236,13 +237,14 @@ func (s *Service) ChangePassword(ctx context.Context, addr, userID, old, passwor
 		s.failed(ctx, "password", addr, name, "locked")
 		return "", ErrLoginFailed
 	}
-	ok := false
-	defer func() { s.names.end(key, s.now(), !ok) }()
+	try := tryAbandoned
+	defer func() { s.names.end(key, s.now(), try) }()
 	match, err := s.checkPassword(ctx, old, hash)
 	if err != nil {
 		return "", err
 	}
 	if !match {
+		try = tryFailed
 		s.failed(ctx, "password", addr, name, "bad_password")
 		return "", ErrLoginFailed
 	}
@@ -266,7 +268,7 @@ func (s *Service) ChangePassword(ctx context.Context, addr, userID, old, passwor
 	if err != nil {
 		return "", err
 	}
-	ok = true
+	try = trySucceeded
 	return sessionToken, nil
 }
 
