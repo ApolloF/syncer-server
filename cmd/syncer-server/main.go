@@ -22,6 +22,7 @@ import (
 	"github.com/ApolloF/syncer-server/internal/config"
 	"github.com/ApolloF/syncer-server/internal/db"
 	"github.com/ApolloF/syncer-server/internal/library"
+	"github.com/ApolloF/syncer-server/internal/metrics"
 	"github.com/ApolloF/syncer-server/internal/retention"
 	"github.com/ApolloF/syncer-server/internal/web"
 )
@@ -101,7 +102,8 @@ func serve(cfg config.Config) error {
 		return err
 	}
 	defer func() { _ = idx.Close() }()
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	counters := metrics.NewCounters()
+	log := slog.New(counters.LogHandler(slog.NewJSONHandler(os.Stdout, nil)))
 	svc, err := auth.New(idx, auth.Options{
 		PublicURL:   cfg.PublicURL,
 		SecurityLog: db.NewSecurityLog(filepath.Join(cfg.DataDir, blobstore.SecurityLogFile)),
@@ -129,7 +131,7 @@ func serve(cfg config.Config) error {
 	}
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: newHandler(api.New(api.Options{
+		Handler: observe(newHandler(api.New(api.Options{
 			Auth:    svc,
 			Library: lib,
 			Logger:  log,
@@ -137,12 +139,20 @@ func serve(cfg config.Config) error {
 		}).Handler(), pages.Handler(),
 			readyCheck{"database", idx.PingContext},
 			readyCheck{"retention", cleanup.Check},
-		),
+		), cfg, log, counters),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
-	errc := make(chan error, 1)
+	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServe() }()
+	if cfg.MetricsListen != "" {
+		msrv := metricsServer(cfg.MetricsListen, metrics.Handler(counters, metrics.Source{
+			DB: idx, Library: lib, Retention: cleanup, Version: version, Logger: log,
+		}))
+		go func() { errc <- msrv.ListenAndServe() }()
+		defer func() { _ = msrv.Close() }()
+		fmt.Fprintf(os.Stdout, "metrics on %s\n", cfg.MetricsListen)
+	}
 	fmt.Fprintf(os.Stdout, "syncer-server %s listening on %s for %s\n", version, cfg.Listen, cfg.PublicURL)
 	select {
 	case err := <-errc:

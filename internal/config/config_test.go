@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func env(m map[string]string) func(string) (string, bool) {
 	return func(k string) (string, bool) { v, ok := m[k]; return v, ok }
@@ -90,5 +93,49 @@ func TestLoadScrubMBPS(t *testing.T) {
 		if _, err := Load(env(base)); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+func TestLoadObservability(t *testing.T) {
+	base := map[string]string{"SYNCER_PUBLIC_URL": "https://saves.example.com"}
+	c, err := Load(env(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.TrustedProxies) != 0 || c.MetricsListen != "" {
+		t.Fatalf("defaults must trust no proxy and run no metrics listener: %+v", c)
+	}
+	base["SYNCER_TRUSTED_PROXIES"] = "172.18.0.0/16, 10.0.0.7 fd00::/8"
+	base["SYNCER_METRICS_LISTEN"] = ":9090"
+	c, err = Load(env(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range c.TrustedProxies {
+		got = append(got, p.String())
+	}
+	if want := "172.18.0.0/16 10.0.0.7/32 fd00::/8"; strings.Join(got, " ") != want || c.MetricsListen != ":9090" {
+		t.Fatalf("got %v and %q, want %s", got, c.MetricsListen, want)
+	}
+}
+
+func TestLoadObservabilityRejected(t *testing.T) {
+	for k, v := range map[string]string{
+		"SYNCER_TRUSTED_PROXIES": "not-an-address",
+	} {
+		if _, err := Load(env(map[string]string{"SYNCER_PUBLIC_URL": "https://a.example", k: v})); err == nil {
+			t.Errorf("%s=%q was accepted", k, v)
+		}
+	}
+	for _, v := range []string{"0.0.0.0/0", "::/0", "10.0.0.0/8,0.0.0.0/0"} {
+		_, err := Load(env(map[string]string{"SYNCER_PUBLIC_URL": "https://a.example", "SYNCER_TRUSTED_PROXIES": v}))
+		if err == nil {
+			t.Errorf("SYNCER_TRUSTED_PROXIES=%q was accepted", v)
+		}
+	}
+	_, err := Load(env(map[string]string{"SYNCER_PUBLIC_URL": "https://a.example", "SYNCER_LISTEN": ":8080", "SYNCER_METRICS_LISTEN": ":8080"}))
+	if err == nil {
+		t.Error("metrics on the public listener's address was accepted")
 	}
 }

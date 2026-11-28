@@ -129,6 +129,10 @@ func usage(ctx context.Context, q querier, user string) (used, limit int64, err 
 	return used, limit, err
 }
 
+// DiskFree is the free space on the data folder's disk; ok is false where the
+// system cannot tell.
+func (s *Service) DiskFree() (free int64, ok bool, err error) { return s.free() }
+
 // protectReserve is how far a protect write may go over limit.
 func protectReserve(limit int64) int64 {
 	return max(limit/10, minProtectReserve)
