@@ -51,7 +51,7 @@ Set `SYNCER_METRICS_LISTEN` to an address, for example `:9090`, and `GET /metric
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `syncer_http_requests_total` | counter | `route`, `code` | Requests since the start. Unknown paths count as route `unmatched`. |
+| `syncer_http_requests_total` | counter | `route`, `code` | Requests since the start. A path no route matches counts under the web pages' catch-all route `/`, never under its own path. |
 | `syncer_auth_failures_total` | counter | `kind` | The `auth_failed` lines since the start. |
 | `syncer_library_bytes` | gauge | `user` | Bytes a library uses against its quota: files, manifests and unfinished uploads, trash and expired points included. |
 | `syncer_library_quota_bytes` | gauge | `user` | The library's quota. |

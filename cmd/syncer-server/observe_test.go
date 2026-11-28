@@ -76,7 +76,7 @@ func TestMetricsStayOnTheirOwnListener(t *testing.T) {
 	}
 	for _, want := range []string{
 		`syncer_http_requests_total{route="GET /healthz",code="200"} `,
-		`syncer_http_requests_total{route="unmatched",code="404"} `,
+		`syncer_http_requests_total{route="/",code="404"} `,
 		`syncer_build_info{version="dev"} 1`,
 	} {
 		if !strings.Contains(body, "\n"+want) {
