@@ -134,7 +134,7 @@ func (a *API) pair(w http.ResponseWriter, r *http.Request) {
 		writeError(w, protocol.CodeInvalid, "the body is not a pairing request")
 		return
 	}
-	p, err := a.auth.Pair(r.Context(), clientAddr(r), req.Code, auth.Device{Name: req.Name, SyncthingID: req.SyncthingID})
+	p, err := a.auth.Pair(r.Context(), ClientAddr(r), req.Code, auth.Device{Name: req.Name, SyncthingID: req.SyncthingID})
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, protocol.Paired{Token: p.Token, PC: p.PCID, User: p.UserName})
