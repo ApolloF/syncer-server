@@ -2,7 +2,7 @@
 
 A backup server you host yourself for [Syncer](https://github.com/ApolloF/syncer), the app that keeps PC game saves in sync between your Windows PCs.
 
-**In development. There is nothing to run yet.** This repository starts with the design; the code follows.
+**In development.** The server starts and answers `/healthz`; backups, sign-in and the web pages are not built yet.
 
 ## What it will be
 
@@ -15,6 +15,16 @@ A backup server you host yourself for [Syncer](https://github.com/ApolloF/syncer
 - No telemetry and no outbound connections.
 
 It is not end-to-end encrypted in the first version: whoever runs the server can read the saves on it. Run it yourself, or use one run by someone you trust.
+
+## Run it
+
+```sh
+SYNCER_PUBLIC_URL=https://saves.example.com docker compose up -d
+```
+
+`SYNCER_PUBLIC_URL` is required: the address people reach the server at, a host name without a path. The server stops at start with a one-line error if it is missing or not a URL. The container runs as a non-root user with a read-only root filesystem; the data lives in the `/data` volume. Check it with `curl http://localhost:8080/healthz`.
+
+Without Docker: `SYNCER_PUBLIC_URL=http://localhost:8080 SYNCER_DATA=./data go run ./cmd/syncer-server`.
 
 ## Design
 
