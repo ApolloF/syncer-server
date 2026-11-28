@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"path/filepath"
 	"time"
@@ -16,7 +17,8 @@ import (
 const maintainEvery = time.Hour
 
 // maintain runs at start and every hour until ctx ends: the nightly copy of
-// the database (once per UTC day) and the weekly scrub when it is due.
+// the database (once per UTC day, never replacing that day's copy, and only
+// once there is a user) and the weekly scrub when it is due.
 func maintain(ctx context.Context, idx *db.DB, store *blobstore.Store, cfg config.Config, log *slog.Logger) {
 	m := maintainer{idx: idx, store: store, cfg: cfg, log: log, now: time.Now}
 	t := time.NewTicker(maintainEvery)
@@ -44,12 +46,18 @@ type maintainer struct {
 func (m *maintainer) tick(ctx context.Context) {
 	now := m.now()
 	if day := now.UTC().Format("20060102"); day != m.copiedOn {
-		p, err := m.idx.Backup(ctx, filepath.Join(m.cfg.DataDir, blobstore.DBBackupsDir), now)
-		if err != nil {
+		p, made, err := m.idx.Backup(ctx, filepath.Join(m.cfg.DataDir, blobstore.DBBackupsDir), now)
+		switch {
+		case errors.Is(err, db.ErrNoUsers):
+			// Tried again every hour until the admin is set up.
+		case err != nil:
 			m.log.Error("database copy failed", "err", err)
-		} else {
+		case made:
 			m.copiedOn = day
 			m.log.Info("database copied", "path", p)
+		default:
+			m.copiedOn = day
+			m.log.Info("database copy of today kept", "path", p)
 		}
 	}
 	due, err := scrub.Due(ctx, m.idx, now)
