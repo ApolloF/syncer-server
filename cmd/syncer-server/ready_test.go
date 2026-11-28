@@ -26,7 +26,7 @@ func TestReadyzDegradedWhenClockBehind(t *testing.T) {
 	clock := func() time.Time { return now }
 	lib := library.New(idx, store, library.Options{Now: clock})
 	job := retention.New(retention.Options{DB: idx, Store: store, Library: lib, Now: clock})
-	h := newHandler(http.NotFoundHandler(), readyCheck{"database", idx.PingContext}, readyCheck{"retention", job.Check})
+	h := newHandler(http.NotFoundHandler(), http.NotFoundHandler(), readyCheck{"database", idx.PingContext}, readyCheck{"retention", job.Check})
 
 	get := func() (int, map[string]any) {
 		rec := httptest.NewRecorder()

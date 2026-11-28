@@ -1,0 +1,25 @@
+{{define "content"}}
+<h1>Settings</h1>
+{{- with .Data}}
+<section class="card kv gap">
+  <h2>Keep restore points</h2>
+  <form method="post" action="/settings/retention" class="kv">
+    {{template "csrf" $}}
+    <p class="muted">Every restore point of the last 24 hours stays, then one a day for 7 days, then one a week for as long as you choose here. Pinned and protected points stay a year. This applies to every PC of yours.</p>
+    <div><label for="days">Keep weekly restore points for (days)</label><input id="days" name="days" type="number" min="{{.MinDays}}" max="{{.MaxDays}}" step="1" inputmode="numeric" value="{{.KeepDays}}" required aria-describedby="dayshelp"><p id="dayshelp" class="faint small">{{.MinDays}} to {{.MaxDays}} days. What a shorter time thins goes to the trash for 7 days first.</p></div>
+    <div class="row end"><button class="btn primary" type="submit">Save</button></div>
+  </form>
+</section>
+{{- end}}
+<section class="card kv">
+  <h2>Password</h2>
+  <form method="post" action="/settings/password" class="kv">
+    {{template "csrf" .}}
+    <input type="text" name="username" autocomplete="username" value="{{.Session.UserName}}" hidden>
+    <div><label for="current">Current password</label><input id="current" name="current" type="password" autocomplete="current-password" required></div>
+    <div><label for="password">New password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="10" required aria-describedby="pwhelp"><p id="pwhelp" class="faint small">At least 10 characters. Every other browser is signed out.</p></div>
+    <div><label for="again">New password again</label><input id="again" name="again" type="password" autocomplete="new-password" minlength="10" required></div>
+    <div class="row end"><button class="btn primary" type="submit">Change password</button></div>
+  </form>
+</section>
+{{end}}

@@ -1,0 +1,9 @@
+{{define "content"}}{{with .Data}}
+<section class="card kv narrow">
+  <h1>{{.Heading}}</h1>
+  <p class="muted">{{.Text}}</p>
+  {{- with .Back}}
+  <div><a class="btn sm" href="{{.}}">Back</a></div>
+  {{- end}}
+</section>
+{{end}}{{end}}

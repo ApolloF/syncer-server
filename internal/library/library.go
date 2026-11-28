@@ -129,12 +129,6 @@ func usage(ctx context.Context, q querier, user string) (used, limit int64, err 
 	return used, limit, err
 }
 
-// Usage is a library's used bytes and its quota, counted as the quota check
-// counts them.
-func (s *Service) Usage(ctx context.Context, user string) (used, limit int64, err error) {
-	return usage(ctx, s.db, user)
-}
-
 // DiskFree is the free space on the data folder's disk; ok is false where the
 // system cannot tell.
 func (s *Service) DiskFree() (free int64, ok bool, err error) { return s.free() }

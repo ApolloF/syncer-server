@@ -24,6 +24,7 @@ import (
 	"github.com/ApolloF/syncer-server/internal/library"
 	"github.com/ApolloF/syncer-server/internal/metrics"
 	"github.com/ApolloF/syncer-server/internal/retention"
+	"github.com/ApolloF/syncer-server/internal/web"
 )
 
 var version = "dev"
@@ -81,9 +82,10 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 	}
 }
 
-func newHandler(apiHandler http.Handler, ready ...readyCheck) http.Handler {
+func newHandler(apiHandler, webHandler http.Handler, ready ...readyCheck) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", apiHandler)
+	mux.Handle("/", webHandler)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintln(w, "ok")
@@ -123,6 +125,10 @@ func serve(cfg config.Config) error {
 	go func() { defer close(cleanupDone); cleanup.Loop(ctx) }()
 	defer func() { stop(); <-cleanupDone }() // before the index closes
 	go maintain(ctx, idx, store, cfg, log)
+	pages, err := web.New(web.Options{Auth: svc, Library: lib, DB: idx, Retention: cleanup, Logger: log, Version: version})
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: observe(newHandler(api.New(api.Options{
@@ -130,7 +136,7 @@ func serve(cfg config.Config) error {
 			Library: lib,
 			Logger:  log,
 			Version: version,
-		}).Handler(),
+		}).Handler(), pages.Handler(),
 			readyCheck{"database", idx.PingContext},
 			readyCheck{"retention", cleanup.Check},
 		), cfg, log, counters),

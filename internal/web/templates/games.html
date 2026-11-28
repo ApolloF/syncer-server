@@ -1,0 +1,28 @@
+{{define "content"}}{{with .Data}}
+<h1 class="sr-only">Games</h1>
+<section class="card kv gap">
+  <div class="line"><span>{{size .Used}} of {{size .Limit}} used · {{plural (len .Games) "game"}} · {{plural .PCs "PC"}}</span><span class="faint small">Trash {{size .Trash}}</span></div>
+  <progress class="bar" max="100" value="{{percent .Used .Limit}}" aria-label="{{percent .Used .Limit}} percent used"></progress>
+</section>
+{{- if .Games}}
+<ul class="card flush list">
+  {{- range .Games}}
+  <li class="item">
+    <div class="grow">
+      <div class="name"><a href="/games/{{.Key}}">{{.Title}}</a></div>
+      <div class="faint small">{{range $i, $h := .Heads}}{{if $i}} · {{end}}{{$h.PCName}} {{ago $h.CommittedAt}}{{else}}No PC backs it up now{{end}}</div>
+    </div>
+    {{- if .Damaged}}
+    <span class="pill warn">{{plural .Damaged "damaged file"}} · waiting for a PC</span>
+    {{- end}}
+    <span class="muted">{{plural .Points "restore point"}} · {{size .Bytes}}</span>
+  </li>
+  {{- end}}
+</ul>
+{{- else}}
+<section class="card kv">
+  <h2>No games yet</h2>
+  <p class="muted">Pair a PC on the <a href="/pcs">PCs</a> page; its games show up here after its first backup.</p>
+</section>
+{{- end}}
+{{end}}{{end}}
