@@ -201,15 +201,17 @@ func sessionOf(r *http.Request) *auth.Session {
 }
 
 // headers sets the security headers of every page: no inline script or
-// style, no framing, no referrer (an invite code is in its page's path),
-// and no caching (a pairing or invite link is shown once).
+// style, no framing, no referrer to other sites (an invite code is in its
+// page's path), and no caching (a pairing or invite link is shown once).
+// The referrer policy must not be no-referrer: under it browsers send
+// "Origin: null" with a form post, and api.Forms refuses every form.
 func headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Cache-Control", "no-store")
 		next.ServeHTTP(w, r)

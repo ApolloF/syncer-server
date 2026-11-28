@@ -123,7 +123,8 @@ func TestPagesWithoutJS(t *testing.T) {
 		if strings.Contains(body, "<script") || strings.Contains(body, "style=") || strings.Contains(body, " on") && strings.Contains(body, "onclick") {
 			t.Errorf("%s has script or inline style", p)
 		}
-		if rec.Header().Get("Content-Security-Policy") == "" || rec.Header().Get("Cache-Control") != "no-store" {
+		if rec.Header().Get("Content-Security-Policy") == "" || rec.Header().Get("Cache-Control") != "no-store" ||
+			rec.Header().Get("Referrer-Policy") != "same-origin" {
 			t.Errorf("%s lacks the security headers", p)
 		}
 	}
@@ -427,12 +428,11 @@ func TestInvite(t *testing.T) {
 	admin := e.admin()
 	rec := admin.post("/users", url.Values{"name": {"sam"}, "role": {"user"}, "quota": {"10"}})
 	wantStatus(t, rec, http.StatusOK)
-	i := strings.Index(rec.Body.String(), publicURL+"/invite/")
-	if i < 0 {
+	m := inviteRe.FindStringSubmatch(rec.Body.String())
+	if m == nil {
 		t.Fatalf("no invite link:\n%s", rec.Body)
 	}
-	code := rec.Body.String()[i+len(publicURL+"/invite/"):]
-	code = code[:strings.IndexByte(code, '"')]
+	code := m[1]
 	if strings.Contains(admin.get("/users").Body.String(), code) {
 		t.Fatal("the Users page shows the invite again")
 	}

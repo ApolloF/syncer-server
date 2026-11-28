@@ -4,7 +4,7 @@
   <h2>Add a PC</h2>
   {{- with .Link}}
   <p class="muted">In Syncer on that PC, open <b>Backup → Server → Connect…</b> and paste this link. It works once and expires at {{when .Expires}}. It is shown only now.</p>
-  <div class="link"><label for="pairlink" class="sr-only">Pairing link</label><input id="pairlink" class="mono" type="text" readonly value="{{.URL}}"></div>
+  <div class="link"><span class="sr-only">Pairing link: </span><code class="mono" id="pairlink">{{.URL}}</code></div>
   {{- else}}
   <p class="muted">Make a link, then paste it in Syncer on that PC under <b>Backup → Server → Connect…</b>. It works once and for 15 minutes.</p>
   <form method="post" action="/pcs/pair">

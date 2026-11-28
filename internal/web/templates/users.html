@@ -4,7 +4,7 @@
 <section class="card kv gap">
   <h2>Invite link for {{$.Data.For}}</h2>
   <p class="muted">Send this link to {{$.Data.For}}; on it they choose a password. It works once and expires on {{when .Expires}}. It is shown only now.</p>
-  <div class="link"><label for="invitelink" class="sr-only">Invite link</label><input id="invitelink" class="mono" type="text" readonly value="{{.URL}}"></div>
+  <div class="link"><span class="sr-only">Invite link: </span><code class="mono" id="invitelink">{{.URL}}</code></div>
 </section>
 {{- end}}
 <ul class="card flush list gap">

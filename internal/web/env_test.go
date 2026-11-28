@@ -250,4 +250,6 @@ func wantRedirect(t *testing.T, rec *httptest.ResponseRecorder, to string) {
 	}
 }
 
+var inviteRe = regexp.MustCompile(`https://saves\.example\.com/invite/([A-Za-z0-9_-]{43})`)
+
 var linkRe = regexp.MustCompile(`https://saves\.example\.com/#pair=([A-Za-z0-9_-]{22})`)

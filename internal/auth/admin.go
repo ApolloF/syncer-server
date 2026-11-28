@@ -65,5 +65,6 @@ func (s *Service) SetQuota(ctx context.Context, addr, actorID, userID string, qu
 
 // InviteLink is the link an invited user opens to set their password.
 // Unlike the pairing link the code is in the path, so the page works
-// without JavaScript; it works once and the invite page sends no referrer.
+// without JavaScript; it works once and the pages send no referrer to
+// other sites.
 func (s *Service) InviteLink(code string) string { return s.publicURL + "/invite/" + code }
