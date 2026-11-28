@@ -1,0 +1,1241 @@
+{
+ "_comment": "Shared test vectors for package protocol. A string entry is literal; {\"repeat\":s,\"count\":n} is s repeated n times. Anyone implementing the rules in another language should pass this file too.",
+ "paths": {
+  "valid": [
+   "a",
+   "Saves/Farm_1/Farm_1",
+   "a b/c d.txt",
+   "dir/file.name.tar.gz",
+   "Saves/Färm/ünï.sav",
+   ".hidden",
+   "dir/.config/x",
+   "a-b_c (1).sav",
+   "COM10",
+   "CONSOLE.txt",
+   "NULL",
+   "AUX2",
+   "LPT10/x",
+   "com/x",
+   "a/b/c/d/e/f",
+   " leading",
+   "a  b",
+   "日本語/セーブ",
+   "Photo's/it's",
+   "a,b;c=d&e#f%g@h!i$j[k]{l}~`^+",
+   {
+    "repeat": "a",
+    "count": 1024
+   },
+   "x",
+   {
+    "repeat": "é",
+    "count": 512
+   }
+  ],
+  "invalid": [
+   {
+    "p": "",
+    "why": "empty"
+   },
+   {
+    "p": "/abs",
+    "why": "absolute"
+   },
+   {
+    "p": "a//b",
+    "why": "empty segment"
+   },
+   {
+    "p": "a/",
+    "why": "trailing slash"
+   },
+   {
+    "p": "./a",
+    "why": "dot"
+   },
+   {
+    "p": "a/./b",
+    "why": "dot"
+   },
+   {
+    "p": "../a",
+    "why": "dotdot"
+   },
+   {
+    "p": "a/..",
+    "why": "dotdot"
+   },
+   {
+    "p": "a/../b",
+    "why": "dotdot"
+   },
+   {
+    "p": ".",
+    "why": "dot"
+   },
+   {
+    "p": "..",
+    "why": "dotdot"
+   },
+   {
+    "p": "a\\b",
+    "why": "backslash"
+   },
+   {
+    "p": "C:/x",
+    "why": "colon"
+   },
+   {
+    "p": "a:b",
+    "why": "colon"
+   },
+   {
+    "p": "a<b",
+    "why": "lt"
+   },
+   {
+    "p": "a>b",
+    "why": "gt"
+   },
+   {
+    "p": "a\"b",
+    "why": "quote"
+   },
+   {
+    "p": "a|b",
+    "why": "pipe"
+   },
+   {
+    "p": "a?b",
+    "why": "question"
+   },
+   {
+    "p": "a*b",
+    "why": "star"
+   },
+   {
+    "p": "a\u0000b",
+    "why": "NUL"
+   },
+   {
+    "p": "a\tb",
+    "why": "tab"
+   },
+   {
+    "p": "a\nb",
+    "why": "newline"
+   },
+   {
+    "p": "ab",
+    "why": "DEL"
+   },
+   {
+    "p": "ab",
+    "why": "C1 control"
+   },
+   {
+    "p": "dir./x",
+    "why": "segment ends in dot"
+   },
+   {
+    "p": "dir /x",
+    "why": "segment ends in space"
+   },
+   {
+    "p": "x.",
+    "why": "ends in dot"
+   },
+   {
+    "p": "x ",
+    "why": "ends in space"
+   },
+   {
+    "p": "...",
+    "why": "dots"
+   },
+   {
+    "p": "CON",
+    "why": "device"
+   },
+   {
+    "p": "con",
+    "why": "device"
+   },
+   {
+    "p": "NUL",
+    "why": "device"
+   },
+   {
+    "p": "aux",
+    "why": "device"
+   },
+   {
+    "p": "PRN",
+    "why": "device"
+   },
+   {
+    "p": "COM1",
+    "why": "device"
+   },
+   {
+    "p": "com9",
+    "why": "device"
+   },
+   {
+    "p": "LPT1",
+    "why": "device"
+   },
+   {
+    "p": "lpt9",
+    "why": "device"
+   },
+   {
+    "p": "CON.txt",
+    "why": "device with extension"
+   },
+   {
+    "p": "nul.tar.gz",
+    "why": "device with extension"
+   },
+   {
+    "p": "Com1.sav",
+    "why": "device with extension"
+   },
+   {
+    "p": "dir/CON",
+    "why": "device in a directory"
+   },
+   {
+    "p": "NUL/x",
+    "why": "device directory"
+   },
+   {
+    "p": "a/COM3.bak/b",
+    "why": "device directory with extension"
+   },
+   {
+    "p": "CON .txt",
+    "why": "device with trailing space before extension"
+   },
+   {
+    "p": "COM¹",
+    "why": "superscript device"
+   },
+   {
+    "p": "lpt³.log",
+    "why": "superscript device"
+   },
+   {
+    "p": "CONIN$",
+    "why": "console device"
+   },
+   {
+    "p": "conout$.txt",
+    "why": "console device"
+   },
+   {
+    "p": {
+     "repeat": "a",
+     "count": 1025
+    },
+    "why": "1025 bytes"
+   },
+   {
+    "p": {
+     "repeat": "é",
+     "count": 513
+    },
+    "why": "1026 bytes in 513 runes"
+   }
+  ]
+ },
+ "gameIds": {
+  "valid": [
+   "farm",
+   "Stardew Valley",
+   "a",
+   {
+    "repeat": "x",
+    "count": 200
+   },
+   "日本語",
+   "id.with-dots_and spaces",
+   "a:b",
+   {
+    "repeat": "é",
+    "count": 100
+   }
+  ],
+  "invalid": [
+   {
+    "id": "",
+    "why": "empty"
+   },
+   {
+    "id": "a/b",
+    "why": "slash"
+   },
+   {
+    "id": "a\\b",
+    "why": "backslash"
+   },
+   {
+    "id": "a\u0000",
+    "why": "NUL"
+   },
+   {
+    "id": "a\u001f",
+    "why": "control"
+   },
+   {
+    "id": "a",
+    "why": "DEL"
+   },
+   {
+    "id": "a\nb",
+    "why": "newline"
+   },
+   {
+    "id": {
+     "repeat": "x",
+     "count": 201
+    },
+    "why": "201 bytes"
+   },
+   {
+    "id": {
+     "repeat": "é",
+     "count": 101
+    },
+    "why": "202 bytes"
+   }
+  ]
+ },
+ "fold": {
+  "equal": [
+   [
+    "Saves/Farm",
+    "saves/farm",
+    "SAVES/FARM"
+   ],
+   [
+    "K",
+    "k",
+    "K"
+   ],
+   [
+    "ß",
+    "ẞ"
+   ],
+   [
+    "σ",
+    "ς",
+    "Σ"
+   ],
+   [
+    "a/ǅ",
+    "a/ǆ",
+    "a/Ǆ"
+   ],
+   [
+    "x/é",
+    "x/É"
+   ]
+  ],
+  "different": [
+   [
+    "a",
+    "b"
+   ],
+   [
+    "ss",
+    "ß"
+   ],
+   [
+    "é",
+    "é"
+   ],
+   [
+    "a/b",
+    "a.b"
+   ]
+  ]
+ },
+ "tree": [
+  {
+   "name": "empty",
+   "files": [],
+   "tree": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "name": "one file",
+   "files": [
+    {
+     "p": "a",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+    }
+   ],
+   "tree": "21ac9f4eff953fb59e2b4477e4d24d8e838c10d4c6cbeab3f62e6b4761c0c79b"
+  },
+  {
+   "name": "two files",
+   "files": [
+    {
+     "p": "Saves/Farm_1/Farm_1",
+     "s": 100,
+     "m": 5,
+     "h": "314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6"
+    },
+    {
+     "p": "Saves/Farm_1/SaveGameInfo",
+     "s": 2,
+     "m": 6,
+     "h": "d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c"
+    }
+   ],
+   "tree": "586600aa2870377387cb5aa2c6dc249eae3fc1b6ef0006d068a5e2d057980dee"
+  },
+  {
+   "name": "same files, other order",
+   "files": [
+    {
+     "p": "Saves/Farm_1/SaveGameInfo",
+     "s": 2,
+     "m": 6,
+     "h": "d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c"
+    },
+    {
+     "p": "Saves/Farm_1/Farm_1",
+     "s": 100,
+     "m": 5,
+     "h": "314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6"
+    }
+   ],
+   "tree": "586600aa2870377387cb5aa2c6dc249eae3fc1b6ef0006d068a5e2d057980dee"
+  },
+  {
+   "name": "mtime and size changed",
+   "files": [
+    {
+     "p": "Saves/Farm_1/Farm_1",
+     "s": 999,
+     "m": 123,
+     "h": "314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6"
+    },
+    {
+     "p": "Saves/Farm_1/SaveGameInfo",
+     "s": 0,
+     "m": 0,
+     "h": "d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c"
+    }
+   ],
+   "tree": "586600aa2870377387cb5aa2c6dc249eae3fc1b6ef0006d068a5e2d057980dee"
+  },
+  {
+   "name": "uppercase sorts before lowercase",
+   "files": [
+    {
+     "p": "a",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+    },
+    {
+     "p": "B",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c"
+    },
+    {
+     "p": "Z",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "bbeebd879e1dff6918546dc0c179fdde505f2a21591c9a9c96e36b054ec5af83"
+    },
+    {
+     "p": "b",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d"
+    }
+   ],
+   "tree": "9f3df0537710bff9f7b8062c57aed34851c12aad909c7c1bcde032f2cf0515a3"
+  },
+  {
+   "name": "dot sorts before slash",
+   "files": [
+    {
+     "p": "a/b",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "c14cddc033f64b9dea80ea675cf280a015e672516090a5626781153dc68fea11"
+    },
+    {
+     "p": "a.b",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "2e7336dc8eba87ef472df568c35482abf2575dc3e5eac0c5c62b8ffaeac2c934"
+    },
+    {
+     "p": "a-b",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "d44362d67d921091c7b9674d752e9e23c1f9ec8a4f0b82741bf01364eb97c830"
+    },
+    {
+     "p": "a0",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "4e1195df020de59e0d65a33a4279f1183e7ae4e5d980e309f8b55adff2e61c3e"
+    }
+   ],
+   "tree": "c097595f141f708bc156c198bf44102fbdb74ca81aa45e4222b624517844466e"
+  },
+  {
+   "name": "non-ascii bytewise",
+   "files": [
+    {
+     "p": "é",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "4a99557e4033c3539de2eb65472017cad5f9557f7a0625a09f1c3f6e2ba69c4c"
+    },
+    {
+     "p": "z",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "594e519ae499312b29433b7dd8a97ff068defcba9755b6d5d00e84c524d67b06"
+    },
+    {
+     "p": "日",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "85217f7aff77841438439fb3e7cf37bb3062fb026453c7692247d3a5641a0115"
+    }
+   ],
+   "tree": "970b2de0d92c9435d75e54574189a4d5f6c09ad93a4762cb6b2780324f9ec61a"
+  },
+  {
+   "name": "same content, different names",
+   "files": [
+    {
+     "p": "one",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+    },
+    {
+     "p": "two",
+     "s": 1,
+     "m": 1700000000000,
+     "h": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+    }
+   ],
+   "tree": "9f72d81db8d64f44f9e2dd2b814b00af2a74de4716fa4891986bb93f95439c36"
+  }
+ ],
+ "manifests": [
+  {
+   "name": "valid",
+   "ok": true,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "586600aa2870377387cb5aa2c6dc249eae3fc1b6ef0006d068a5e2d057980dee",
+    "files": [
+     {
+      "p": "Saves/Farm_1/Farm_1",
+      "s": 100,
+      "m": 1700000000000,
+      "h": "314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6"
+     },
+     {
+      "p": "Saves/Farm_1/SaveGameInfo",
+      "s": 2,
+      "m": 1700000001000,
+      "h": "d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c"
+     }
+    ]
+   },
+   "files": 2
+  },
+  {
+   "name": "valid commit body without server fields",
+   "ok": true,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "kind": "protect",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "tree": "586600aa2870377387cb5aa2c6dc249eae3fc1b6ef0006d068a5e2d057980dee",
+    "files": [
+     {
+      "p": "Saves/Farm_1/Farm_1",
+      "s": 100,
+      "m": 1700000000000,
+      "h": "314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6"
+     },
+     {
+      "p": "Saves/Farm_1/SaveGameInfo",
+      "s": 2,
+      "m": 1700000001000,
+      "h": "d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c"
+     }
+    ]
+   },
+   "files": 2
+  },
+  {
+   "name": "valid, empty game",
+   "ok": true,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "files": []
+   },
+   "files": 0
+  },
+  {
+   "name": "unknown fields are ignored",
+   "ok": true,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "586600aa2870377387cb5aa2c6dc249eae3fc1b6ef0006d068a5e2d057980dee",
+    "files": [
+     {
+      "p": "Saves/Farm_1/Farm_1",
+      "s": 100,
+      "m": 1700000000000,
+      "h": "314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6",
+      "extra": "y"
+     },
+     {
+      "p": "Saves/Farm_1/SaveGameInfo",
+      "s": 2,
+      "m": 1700000001000,
+      "h": "d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c",
+      "extra": "y"
+     }
+    ],
+    "future": {
+     "x": 1
+    }
+   },
+   "files": 2
+  },
+  {
+   "name": "wrong tree",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "1749ebe9a2b28e65548e4b42663b747c3c19890d57d7338b3bb9a55e1d1b171a",
+    "files": [
+     {
+      "p": "Saves/Farm_1/Farm_1",
+      "s": 100,
+      "m": 1700000000000,
+      "h": "314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6"
+     },
+     {
+      "p": "Saves/Farm_1/SaveGameInfo",
+      "s": 2,
+      "m": 1700000001000,
+      "h": "d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c"
+     }
+    ]
+   },
+   "error": "tree"
+  },
+  {
+   "name": "empty tree",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "",
+    "files": [
+     {
+      "p": "Saves/Farm_1/Farm_1",
+      "s": 100,
+      "m": 1700000000000,
+      "h": "314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6"
+     },
+     {
+      "p": "Saves/Farm_1/SaveGameInfo",
+      "s": 2,
+      "m": 1700000001000,
+      "h": "d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c"
+     }
+    ]
+   },
+   "error": "tree"
+  },
+  {
+   "name": "format 2",
+   "ok": false,
+   "manifest": {
+    "format": 2,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "586600aa2870377387cb5aa2c6dc249eae3fc1b6ef0006d068a5e2d057980dee",
+    "files": [
+     {
+      "p": "Saves/Farm_1/Farm_1",
+      "s": 100,
+      "m": 1700000000000,
+      "h": "314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6"
+     },
+     {
+      "p": "Saves/Farm_1/SaveGameInfo",
+      "s": 2,
+      "m": 1700000001000,
+      "h": "d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c"
+     }
+    ]
+   },
+   "error": "format"
+  },
+  {
+   "name": "no format",
+   "ok": false,
+   "manifest": {
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "586600aa2870377387cb5aa2c6dc249eae3fc1b6ef0006d068a5e2d057980dee",
+    "files": [
+     {
+      "p": "Saves/Farm_1/Farm_1",
+      "s": 100,
+      "m": 1700000000000,
+      "h": "314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6"
+     },
+     {
+      "p": "Saves/Farm_1/SaveGameInfo",
+      "s": 2,
+      "m": 1700000001000,
+      "h": "d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c"
+     }
+    ]
+   },
+   "error": "format"
+  },
+  {
+   "name": "bad kind",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "manual",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "586600aa2870377387cb5aa2c6dc249eae3fc1b6ef0006d068a5e2d057980dee",
+    "files": [
+     {
+      "p": "Saves/Farm_1/Farm_1",
+      "s": 100,
+      "m": 1700000000000,
+      "h": "314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6"
+     },
+     {
+      "p": "Saves/Farm_1/SaveGameInfo",
+      "s": 2,
+      "m": 1700000001000,
+      "h": "d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c"
+     }
+    ]
+   },
+   "error": "kind"
+  },
+  {
+   "name": "bad game id",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "a/b",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "586600aa2870377387cb5aa2c6dc249eae3fc1b6ef0006d068a5e2d057980dee",
+    "files": [
+     {
+      "p": "Saves/Farm_1/Farm_1",
+      "s": 100,
+      "m": 1700000000000,
+      "h": "314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6"
+     },
+     {
+      "p": "Saves/Farm_1/SaveGameInfo",
+      "s": 2,
+      "m": 1700000001000,
+      "h": "d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c"
+     }
+    ]
+   },
+   "error": "game id"
+  },
+  {
+   "name": "dot-dot path",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "1063e0d30517f89f493a690e04e05b41203318768ebe7f522af9c65c6bbe4ffc",
+    "files": [
+     {
+      "p": "a/../b",
+      "s": 1,
+      "m": 1700000000000,
+      "h": "900ea8b7e0d8fe30857c1bb629272e28cfd7f7af61a81f7b6964b271b69dab69"
+     }
+    ]
+   },
+   "error": ".."
+  },
+  {
+   "name": "device path",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "7af6a86e8f31d2bdf8495be4ff619177e1ca83207a11369ca25c90af2fe946f3",
+    "files": [
+     {
+      "p": "COM1.txt",
+      "s": 1,
+      "m": 1700000000000,
+      "h": "be1cf3b1eaa025cfa5847b8f703cc3d5e46b83e7d74d48ade1730d6fe1f51862"
+     }
+    ]
+   },
+   "error": "device"
+  },
+  {
+   "name": "fold duplicates",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "6fcbdfe64e3be746f619f5311569a1b2adac471bc361f601dd0addd743517f49",
+    "files": [
+     {
+      "p": "Saves/Farm",
+      "s": 1,
+      "m": 1700000000000,
+      "h": "9d2219c4acc534c270c95c057b223ea84b50ab0c7629218494ebfd9a53c9def2"
+     },
+     {
+      "p": "saves/farm",
+      "s": 1,
+      "m": 1700000000000,
+      "h": "d9298a10d1b0735837dc4bd85dac641b0f3cef27a47e5d53a54f2f3f5b2fcffa"
+     }
+    ]
+   },
+   "error": "case-insensitive"
+  },
+  {
+   "name": "exact duplicates",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "0482e3ea0f8e7c5322dc5aadb66bb305d04d940277d7f4aaed9927fe3578e565",
+    "files": [
+     {
+      "p": "a",
+      "s": 1,
+      "m": 1700000000000,
+      "h": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+     },
+     {
+      "p": "a",
+      "s": 1,
+      "m": 1700000000000,
+      "h": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+     }
+    ]
+   },
+   "error": "twice"
+  },
+  {
+   "name": "uppercase hash",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "0f67b7d61ab72b082118636c0ce48ddd68fec298ef22c02b6a79269217d06c3a",
+    "files": [
+     {
+      "p": "a",
+      "s": 1,
+      "m": 1700000000000,
+      "h": "CA978112CA1BBDCAFAC231B39A23DC4DA786EFF8147C4E72B9807785AFEE48BB"
+     }
+    ]
+   },
+   "error": "hash"
+  },
+  {
+   "name": "short hash",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "afa31db071dbac213a1f8e8551bccdfc1ef0b4e66e5744a856566754b050317a",
+    "files": [
+     {
+      "p": "a",
+      "s": 1,
+      "m": 1700000000000,
+      "h": "abc"
+     }
+    ]
+   },
+   "error": "hash"
+  },
+  {
+   "name": "negative size",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "21ac9f4eff953fb59e2b4477e4d24d8e838c10d4c6cbeab3f62e6b4761c0c79b",
+    "files": [
+     {
+      "p": "a",
+      "s": -1,
+      "m": 1700000000000,
+      "h": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+     }
+    ]
+   },
+   "error": "size"
+  },
+  {
+   "name": "file over 8 GiB",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "21ac9f4eff953fb59e2b4477e4d24d8e838c10d4c6cbeab3f62e6b4761c0c79b",
+    "files": [
+     {
+      "p": "a",
+      "s": 8589934593,
+      "m": 1700000000000,
+      "h": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+     }
+    ]
+   },
+   "error": "size"
+  },
+  {
+   "name": "file of exactly 8 GiB",
+   "ok": true,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "21ac9f4eff953fb59e2b4477e4d24d8e838c10d4c6cbeab3f62e6b4761c0c79b",
+    "files": [
+     {
+      "p": "a",
+      "s": 8589934592,
+      "m": 1700000000000,
+      "h": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+     }
+    ]
+   },
+   "files": 1
+  },
+  {
+   "name": "negative mtime",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "21ac9f4eff953fb59e2b4477e4d24d8e838c10d4c6cbeab3f62e6b4761c0c79b",
+    "files": [
+     {
+      "p": "a",
+      "s": 1,
+      "m": -1,
+      "h": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+     }
+    ]
+   },
+   "error": "mtime"
+  },
+  {
+   "name": "files is null",
+   "ok": false,
+   "manifest": {
+    "format": 1,
+    "game": "farm",
+    "label": "Stardew Valley",
+    "root": "%APPDATA%/StardewValley/Saves",
+    "pc": "pc1",
+    "kind": "auto",
+    "note": "",
+    "savedAt": "2026-11-28T10:00:00Z",
+    "committedAt": "2026-11-28T10:01:00Z",
+    "tree": "586600aa2870377387cb5aa2c6dc249eae3fc1b6ef0006d068a5e2d057980dee",
+    "files": null
+   },
+   "error": "tree"
+  },
+  {
+   "name": "not JSON",
+   "ok": false,
+   "raw": "{nope",
+   "error": "JSON"
+  },
+  {
+   "name": "empty body",
+   "ok": false,
+   "raw": "",
+   "error": "JSON"
+  },
+  {
+   "name": "trailing data",
+   "ok": false,
+   "raw": "{\"format\": 1, \"game\": \"farm\", \"label\": \"Stardew Valley\", \"root\": \"%APPDATA%/StardewValley/Saves\", \"pc\": \"pc1\", \"kind\": \"auto\", \"note\": \"\", \"savedAt\": \"2026-11-28T10:00:00Z\", \"committedAt\": \"2026-11-28T10:01:00Z\", \"tree\": \"586600aa2870377387cb5aa2c6dc249eae3fc1b6ef0006d068a5e2d057980dee\", \"files\": [{\"p\": \"Saves/Farm_1/Farm_1\", \"s\": 100, \"m\": 1700000000000, \"h\": \"314039f2ca7ec591b03ee00a036045a94ea5f6ff999020c4233b6feedab08ee6\"}, {\"p\": \"Saves/Farm_1/SaveGameInfo\", \"s\": 2, \"m\": 1700000001000, \"h\": \"d76aaf5f06b30145bb81f53759432275a42b74e9511570014d9deff4901fd81c\"}]} {}",
+   "error": "after"
+  },
+  {
+   "name": "a JSON array",
+   "ok": false,
+   "raw": "[]",
+   "error": "JSON"
+  }
+ ],
+ "errors": {
+  "codes": [
+   [
+    "unauthorized",
+    401
+   ],
+   [
+    "not_found",
+    404
+   ],
+   [
+    "invalid",
+    400
+   ],
+   [
+    "hash_mismatch",
+    422
+   ],
+   [
+    "missing_blobs",
+    409
+   ],
+   [
+    "quota_exceeded",
+    507
+   ],
+   [
+    "server_full",
+    507
+   ],
+   [
+    "too_large",
+    413
+   ],
+   [
+    "rate_limited",
+    429
+   ],
+   [
+    "client_too_old",
+    426
+   ],
+   [
+    "offset_mismatch",
+    409
+   ]
+  ],
+  "decode": [
+   {
+    "name": "missing blobs",
+    "status": 409,
+    "body": "{\"error\": {\"code\": \"missing_blobs\", \"message\": \"2 files are missing\", \"missing\": [\"ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb\", \"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d\"]}}",
+    "code": "missing_blobs",
+    "message": "2 files are missing",
+    "missing": [
+     "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+     "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d"
+    ]
+   },
+   {
+    "name": "client too old",
+    "status": 426,
+    "body": "{\"error\": {\"code\": \"client_too_old\", \"message\": \"update Syncer\", \"minClient\": \"1.4.0\"}}",
+    "code": "client_too_old",
+    "message": "update Syncer",
+    "minClient": "1.4.0"
+   },
+   {
+    "name": "unknown code and field",
+    "status": 400,
+    "body": "{\"error\": {\"code\": \"brand_new\", \"message\": \"m\", \"more\": 1}}",
+    "code": "brand_new",
+    "message": "m"
+   },
+   {
+    "name": "proxy page",
+    "status": 502,
+    "body": "<html>Bad Gateway</html>",
+    "code": "",
+    "message": "<html>Bad Gateway</html>"
+   },
+   {
+    "name": "empty body",
+    "status": 500,
+    "body": "",
+    "code": "",
+    "message": ""
+   },
+   {
+    "name": "envelope without code",
+    "status": 500,
+    "body": "{\"error\":{}}",
+    "code": "",
+    "message": "{\"error\":{}}"
+   }
+  ]
+ }
+}
