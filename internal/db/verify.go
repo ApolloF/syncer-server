@@ -2,13 +2,13 @@ package db
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
+
+	"github.com/ApolloF/syncer-server/protocol"
 )
 
 // Files is what Verify needs from the data folder; *blobstore.Store has it.
@@ -28,30 +28,6 @@ func (p Problem) String() string {
 		return p.Detail
 	}
 	return "snapshot " + p.Snapshot + ": " + p.Detail
-}
-
-// manifest is the part of protocol.Manifest that Verify reads. It is defined
-// here until the protocol package exists; decoders ignore unknown fields.
-type manifest struct {
-	Format int    `json:"format"`
-	Game   string `json:"game"`
-	Tree   string `json:"tree"`
-	Files  []struct {
-		P string `json:"p"`
-		H string `json:"h"`
-	} `json:"files"`
-}
-
-// treeHash is protocol.TreeHash: SHA-256 over the files sorted bytewise by
-// path, each as path + NUL + hash + newline.
-func (m manifest) treeHash() string {
-	files := append(m.Files[:0:0], m.Files...)
-	sort.Slice(files, func(i, j int) bool { return files[i].P < files[j].P })
-	h := sha256.New()
-	for _, f := range files {
-		h.Write([]byte(f.P + "\x00" + f.H + "\n"))
-	}
-	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Verify checks that the database is sound and that every snapshot row can
@@ -117,7 +93,7 @@ func (d *DB) Verify(ctx context.Context, files Files) ([]Problem, error) {
 			add("manifest: %v", err)
 			continue
 		}
-		var m manifest
+		var m protocol.Manifest
 		if err := json.Unmarshal(data, &m); err != nil {
 			add("manifest is not valid: %v", err)
 			continue
@@ -125,12 +101,14 @@ func (d *DB) Verify(ctx context.Context, files Files) ([]Problem, error) {
 		if m.Game != s.game {
 			add("manifest is for game %q", m.Game)
 		}
-		if got := m.treeHash(); got != s.tree || m.Tree != s.tree {
+		if got := protocol.TreeHash(m.Files); got != s.tree || m.Tree != s.tree {
 			add("tree is %s in the row, %s in the manifest, %s from its files", s.tree, m.Tree, got)
+		} else if err := m.Validate(); err != nil {
+			add("manifest is not valid: %v", err)
 		}
 		want := map[string]bool{}
 		for _, f := range m.Files {
-			want[f.H] = true
+			want[f.Hash] = true
 		}
 		listed, err := d.snapshotBlobs(ctx, s.id)
 		if err != nil {

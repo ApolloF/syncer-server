@@ -39,6 +39,7 @@ const pairCodeLen = 22
 var (
 	codeChars   = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	syncthingID = regexp.MustCompile(`^[A-Z2-7]{7}(-[A-Z2-7]{7}){7}$`)
+	appVersion  = regexp.MustCompile(`^[0-9A-Za-z.+-]*$`)
 )
 
 // CreatePairCode makes a one-time pairing code for userID's library, valid
@@ -168,5 +169,60 @@ func (s *Service) RemovePC(ctx context.Context, addr, userID, pcID, by string) e
 			return err
 		}
 		return s.audit(ctx, tx, at, event{name: "pc_removed", user: userID, pc: pcID, addr: addr, detail: by})
+	})
+}
+
+// DeviceUpdate is what a PC may change about itself; a nil field stays.
+type DeviceUpdate struct {
+	Name        *string
+	SyncthingID *string // "" clears it
+	AppVersion  *string
+}
+
+// maxAppVersion bounds the Syncer version a PC reports.
+const maxAppVersion = 64
+
+// UpdatePC renames a PC of userID's library or sets its Syncthing id or app
+// version. A PC that is not in the library, or removed, is ErrNotFound.
+func (s *Service) UpdatePC(ctx context.Context, addr, userID, pcID string, u DeviceUpdate) error {
+	if u.Name != nil {
+		if err := validName("PC", *u.Name); err != nil {
+			return err
+		}
+	}
+	if u.SyncthingID != nil && *u.SyncthingID != "" && !syncthingID.MatchString(*u.SyncthingID) {
+		return fmt.Errorf("%w: not a Syncthing device id", ErrInvalid)
+	}
+	if u.AppVersion != nil && (len(*u.AppVersion) > maxAppVersion || !appVersion.MatchString(*u.AppVersion)) {
+		return fmt.Errorf("%w: the app version is not a version", ErrInvalid)
+	}
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		var name, sid, ver string
+		err := tx.QueryRowContext(ctx, `SELECT name, syncthing_id, app_version FROM pcs WHERE id = ? AND user = ? AND removed = 0`,
+			pcID, userID).Scan(&name, &sid, &ver)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		renamed := u.Name != nil && *u.Name != name
+		if u.Name != nil {
+			name = *u.Name
+		}
+		if u.SyncthingID != nil {
+			sid = *u.SyncthingID
+		}
+		if u.AppVersion != nil {
+			ver = *u.AppVersion
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE pcs SET name = ?, syncthing_id = ?, app_version = ? WHERE id = ?`,
+			name, sid, ver, pcID); err != nil {
+			return err
+		}
+		if !renamed {
+			return nil
+		}
+		return s.audit(ctx, tx, s.now().Unix(), event{name: "pc_renamed", user: userID, pc: pcID, addr: addr, detail: name})
 	})
 }

@@ -45,6 +45,11 @@ type Manifest struct {
 	CommittedAt time.Time `json:"committedAt,omitzero"` // server time
 	Tree        string    `json:"tree"`                 // TreeHash(Files)
 	Files       []File    `json:"files"`
+	// ClientRef identifies the commit that stored the manifest: random per
+	// commit, kept by the client until the commit is acknowledged, unique
+	// per PC. A retried commit with the same ClientRef returns the first
+	// result. Free text to Validate; the server checks it.
+	ClientRef string `json:"clientRef,omitempty"`
 }
 
 // File is one file of a manifest.

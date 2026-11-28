@@ -51,7 +51,7 @@ var designSchema = map[string][]string{
 	"pair_codes":     {"hash", "user", "expires", "used"},
 	"pcs":            {"id", "user", "name", "syncthing_id", "token_hash", "app_version", "created", "seen", "removed"},
 	"games":          {"user", "id", "key", "label", "trashed"},
-	"snapshots":      {"id", "user", "game", "pc", "kind", "note", "saved_at", "committed_at", "tree", "files", "bytes", "client_ref", "pinned", "pin_reason", "copied", "expired"},
+	"snapshots":      {"id", "user", "game", "pc", "kind", "note", "saved_at", "committed_at", "tree", "files", "bytes", "client_ref", "pinned", "pin_reason", "copied", "expired", "manifest_bytes"},
 	"heads":          {"user", "game", "pc", "snapshot", "checked"},
 	"snapshot_blobs": {"snapshot", "sha256"},
 	"blobs":          {"user", "sha256", "size", "created", "unreferenced_since", "corrupt"},

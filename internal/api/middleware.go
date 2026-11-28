@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ApolloF/syncer-server/internal/auth"
+	"github.com/ApolloF/syncer-server/protocol"
 )
 
 type libraryKey struct{}
@@ -34,25 +35,25 @@ func orDiscard(log *slog.Logger) *slog.Logger {
 	return log
 }
 
-// library derives the library from the PC token, the only place that does:
+// requireLibrary derives the library from the PC token, the only place that does:
 // a handler gets its user and PC from LibraryOf, never from the request. A
 // missing, unknown or removed token answers 401 before the handler runs.
-func library(svc *auth.Service, log *slog.Logger, next http.Handler) http.Handler {
+func requireLibrary(svc *auth.Service, log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, ok := bearer(r)
 		if !ok {
-			writeError(w, http.StatusUnauthorized, codeUnauthorized, "this needs a PC token")
+			writeError(w, protocol.CodeUnauthorized, "this needs a PC token")
 			return
 		}
 		pc, err := svc.PC(r.Context(), token)
 		if errors.Is(err, auth.ErrUnauthorized) {
 			log.Warn("auth_failed", "kind", "token", "addr", clientAddr(r), "route", r.Pattern)
-			writeError(w, http.StatusUnauthorized, codeUnauthorized, "this PC is not paired with the server")
+			writeError(w, protocol.CodeUnauthorized, "this PC is not paired with the server")
 			return
 		}
 		if err != nil {
 			log.Error("token check failed", "err", err)
-			writeError(w, http.StatusInternalServerError, codeInternal, "server error")
+			writeProtocolError(w, &protocol.Error{Status: http.StatusInternalServerError, Code: codeInternal, Message: "server error"})
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), libraryKey{}, pc)))
