@@ -37,6 +37,16 @@ func present(ctx context.Context, q querier, user, hash string) (size int64, ok 
 	return size, corrupt == 0, nil
 }
 
+// storedSize is the size the index records for a blob of user's library,
+// whether it is marked corrupt or not; ok is false when it has no row.
+func storedSize(ctx context.Context, q querier, user, hash string) (size int64, ok bool, err error) {
+	err = q.QueryRowContext(ctx, `SELECT size FROM blobs WHERE user = ? AND sha256 = ?`, user, hash).Scan(&size)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return size, err == nil, err
+}
+
 // Missing returns the hashes of hashes that the library lacks, each once,
 // in the order given. A blob marked corrupt, or whose file is gone, counts
 // as missing, so a PC that still has the file sends it again.
@@ -77,7 +87,9 @@ func (s *Service) Missing(ctx context.Context, c Caller, hashes []string) ([]str
 // the request did not say) read from r. The quota is checked against size
 // before anything is read; the content becomes visible only after it hashed
 // to hash. Sending a blob the library has rewrites the same bytes, which
-// heals one the scrub marked corrupt.
+// heals one the scrub marked corrupt or whose file is gone. Such a blob
+// costs no quota: its row counts already, so a nearly full library can
+// heal it too.
 func (s *Service) PutBlob(ctx context.Context, c Caller, hash string, size int64, protect bool, r io.Reader) error {
 	if !protocol.ValidHash(hash) {
 		return invalid("%q is not a SHA-256 in lowercase hex", hash)
@@ -88,12 +100,12 @@ func (s *Service) PutBlob(ctx context.Context, c Caller, hash string, size int64
 	if size > protocol.PartBytes {
 		return protocol.NewError(protocol.CodeTooLarge, fmt.Sprintf("a file over %d bytes goes through POST /uploads", protocol.PartBytes))
 	}
-	_, have, err := present(ctx, s.db, c.User, hash)
+	counted, known, err := storedSize(ctx, s.db, c.User, hash)
 	if err != nil {
 		return err
 	}
 	extra := size
-	if have {
+	if known && counted == size {
 		extra = 0
 	}
 	release, err := s.reserve(ctx, c.User, extra, protect)
