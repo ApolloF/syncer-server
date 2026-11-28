@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Syncer Server: mock and diagrams</title>
+<style>
+  /* Tokens copied from Syncer's frontend/src/style.css so both UIs match. */
+  :root {
+    --bg: #f3f3f3; --surface: #ffffff; --surface-2: #f7f7f8; --hover: rgba(0,0,0,.04); --border: rgba(0,0,0,.08);
+    --text: #1b1b1f; --muted: #6b6b76; --faint: #9a9aa3; --accent: #2563eb; --accent-soft: rgba(37,99,235,.1); --accent-text: #fff;
+    --ok: #16a34a; --ok-soft: rgba(22,163,74,.12); --warn: #d97706; --warn-soft: rgba(217,119,6,.12); --err: #dc2626; --err-soft: rgba(220,38,38,.1);
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 1px 3px rgba(0,0,0,.04); --radius: 10px;
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg: #1c1c1e; --surface: #2a2a2e; --surface-2: #242427; --hover: rgba(255,255,255,.05); --border: rgba(255,255,255,.08);
+    --text: #ececf1; --muted: #a1a1aa; --faint: #71717a; --accent: #60a5fa; --accent-soft: rgba(96,165,250,.14); --accent-text: #0b1220;
+    --ok: #4ade80; --ok-soft: rgba(74,222,128,.12); --warn: #fbbf24; --warn-soft: rgba(251,191,36,.12); --err: #f87171; --err-soft: rgba(248,113,113,.12);
+    --shadow: 0 1px 2px rgba(0,0,0,.3);
+  } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 44px 0 4px; } h3 { font-size: 14px; margin: 0; font-weight: 600; }
+  p { margin: 4px 0 12px; } .muted { color: var(--muted); } .faint { color: var(--faint); } .small { font-size: 12.5px; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; }
+  .card.flush { padding: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .kv { display: flex; flex-direction: column; gap: 10px; }
+  .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 24px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .grow { flex: 1; min-width: 0; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; background: var(--hover); color: var(--muted); white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.err { background: var(--err-soft); color: var(--err); } .pill.accent { background: var(--accent-soft); color: var(--accent); }
+  .btn { font: inherit; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+  .btn.sm { padding: 4px 10px; font-size: 13px; } .btn.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); } .btn.danger { color: var(--err); }
+  .btn:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input[type=text] { font: inherit; width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text); }
+  label { font-weight: 500; display: block; margin-bottom: 4px; }
+  .frame { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 18px; margin-top: 10px; }
+  .frame > .cap { font-size: 12px; color: var(--faint); margin: -6px 0 12px; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+  .item:first-child { border-top: 0; } .name { font-weight: 500; }
+  .dialog { max-width: 460px; margin: 0 auto; }
+  nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 14px; }
+  nav.tabs a { padding: 6px 12px; border-radius: 7px; color: var(--muted); text-decoration: none; }
+  nav.tabs a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+  .bar { height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; } .bar > div { height: 100%; background: var(--accent); }
+  .link { display: flex; gap: 8px; align-items: center; background: var(--surface-2); border: 1px dashed var(--border); border-radius: 7px; padding: 8px 10px; }
+  .link code { flex: 1; overflow-wrap: anywhere; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: var(--font); fill: var(--text); font-size: 13px; }
+  svg .sub { fill: var(--muted); font-size: 11.5px; } svg .box { fill: var(--surface); stroke: var(--border); stroke-width: 1.2; }
+  svg .zone { fill: none; stroke: var(--faint); stroke-dasharray: 5 4; } svg .arrow { stroke: var(--accent); stroke-width: 1.6; fill: none; }
+  svg .gray { stroke: var(--faint); stroke-width: 1.4; fill: none; } svg .acc { fill: var(--accent); }
+  ol.steps { margin: 8px 0 0; padding-left: 20px; } ol.steps li { margin: 5px 0; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } .line { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Syncer Server: mock and diagrams</h1>
+  <p class="muted">Belongs to <span class="mono">design.md</span> in this folder. Sample data throughout. Colours, cards, pills and buttons are Syncer's own.</p>
+
+  <h2>1. Where it sits</h2>
+  <p class="muted">The folder backup stays as it is. The server is a second destination; Syncthing between the PCs is untouched.</p>
+  <div class="card">
+    <svg viewBox="0 0 980 330" role="img" aria-label="Two PCs sync saves with Syncthing. Each PC backs up to its folder and, over HTTPS through the reverse proxy, to Syncer Server, which keeps a database, file contents and restore point lists in one data folder. The data folder is copied by the host's own backup tool.">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="acc"/></marker>
+      <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" style="color:var(--faint)"/></marker></defs>
+      <rect class="box" x="20" y="30" width="200" height="86" rx="10"/><text x="36" y="56" font-weight="600">PC A · Syncer</text><text class="sub" x="36" y="76">save folders</text><text class="sub" x="36" y="94">PC token (DPAPI)</text>
+      <rect class="box" x="20" y="214" width="200" height="86" rx="10"/><text x="36" y="240" font-weight="600">PC B · Syncer</text><text class="sub" x="36" y="260">save folders</text><text class="sub" x="36" y="278">PC token (DPAPI)</text>
+      <path class="gray" d="M120 116V214" marker-start="url(#g)" marker-end="url(#g)"/><text class="sub" x="130" y="169">Syncthing, PC to PC</text>
+      <rect class="box" x="290" y="10" width="170" height="60" rx="10"/><text x="306" y="35" font-weight="600">Backup folder</text><text class="sub" x="306" y="54">Drive, OneDrive, NAS</text>
+      <path class="gray" d="M220 52H290" marker-end="url(#g)"/>
+      <rect class="zone" x="500" y="20" width="460" height="290" rx="12"/><text class="sub" x="514" y="40">your server (Docker host)</text>
+      <rect class="box" x="520" y="120" width="120" height="70" rx="10"/><text x="534" y="148" font-weight="600">Reverse proxy</text><text class="sub" x="534" y="168">TLS, your domain</text>
+      <rect class="box" x="690" y="96" width="250" height="118" rx="10"/><text x="706" y="122" font-weight="600">syncer-server (one container)</text>
+      <text class="sub" x="706" y="144">API /api/v1 · web pages</text><text class="sub" x="706" y="162">pairing, quotas, retention, scrub</text><text class="sub" x="706" y="180">no outbound connections</text><text class="sub" x="706" y="198">port 8080, non-root, read-only</text>
+      <rect class="box" x="690" y="240" width="250" height="56" rx="10"/><text x="706" y="264" font-weight="600">/data (one volume)</text><text class="sub" x="706" y="282">SQLite index · blobs · restore point lists</text>
+      <path class="arrow" d="M220 90C330 90 400 150 520 150" marker-end="url(#a)"/><path class="arrow" d="M220 244C330 244 400 164 520 164" marker-end="url(#a)"/>
+      <text class="sub" x="300" y="120">HTTPS: add files and restore points, read</text>
+      <path class="arrow" d="M640 155H690" marker-end="url(#a)"/><path class="arrow" d="M815 214V240" marker-end="url(#a)"/>
+      <rect class="box" x="520" y="244" width="130" height="50" rx="10"/><text x="534" y="266" font-weight="600">Host backup</text><text class="sub" x="534" y="283">restic, snapshot…</text>
+      <path class="gray" d="M690 268H650" marker-end="url(#g)"/>
+    </svg>
+  </div>
+
+  <h2>2. One backup run, one restore</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Backup</h3>
+      <ol class="steps">
+        <li>Scan each save folder with Syncer's skip rules; hash only files whose size or time changed.</li>
+        <li><span class="mono">POST /checkin</span>: one call for all games. The server answers which games changed for this PC.</li>
+        <li>Per changed game: <span class="mono">POST /blobs/check</span>, then upload the missing files. Each is hashed by the server before it counts; big files go in 16 MiB parts and resume.</li>
+        <li><span class="mono">POST /games/{id}/snapshots</span>: the file list becomes a restore point, in one transaction, only when every file is there.</li>
+      </ol>
+      <p class="faint small">A restore point that exists is complete. Nothing is ever replaced on the server.</p>
+    </div>
+    <div class="card">
+      <h3>Restore (and "take the newer save")</h3>
+      <ol class="steps">
+        <li>Commit the current saves as a <span class="pill accent">protected</span> restore point: on the server, else in the folder backup, else in the local snapshots folder. If none works, stop.</li>
+        <li>Download the files that differ into a staging folder next to the saves. Check every hash and every path.</li>
+        <li>Re-check that no game runs and nothing changed, then swap the files in by rename.</li>
+        <li>Files that are not in the restore point stay where they are.</li>
+      </ol>
+      <p class="faint small">A PC can add and read. Deleting for good happens only in the server's web pages, after signing in.</p>
+    </div>
+  </div>
+
+  <h2>3. Syncer: the Backup page</h2>
+  <p class="muted">The first card is today's, renamed from "Google Drive" to "Folder". The second card is new. "Last backup" gets a line per destination.</p>
+  <div class="frame">
+    <div class="cap">Syncer · Backup (760 px wide and up; cards stack below that)</div>
+    <div class="row" style="margin-bottom:14px">
+      <div class="grow"><h3 style="font-size:20px">Backup</h3><span class="muted">A copy of every save in G:\My Drive\GameSaveBackup and on saves.example.com.</span></div>
+      <button class="btn primary">Back up now</button>
+    </div>
+    <div class="grid">
+      <div class="card kv">
+        <h3>Folder</h3>
+        <div class="line"><span class="muted">Status</span><span class="pill ok">Backing up here</span></div>
+        <div class="line"><span class="muted">Folder</span><span class="mono">G:\My Drive\GameSaveBackup</span></div>
+        <div class="row"><button class="btn sm">Open</button><button class="btn ghost sm">Change…</button></div>
+      </div>
+      <div class="card kv">
+        <h3>Server</h3>
+        <div class="line"><span class="muted">Status</span><span class="pill ok">Connected</span></div>
+        <div class="line"><span class="muted">Server</span><span class="mono">saves.example.com</span></div>
+        <div class="line"><span class="muted">Signed in as</span><span>alex · this PC is "DESKTOP"</span></div>
+        <div><div class="line"><span class="muted">Used</span><span>3.2 GB of 20 GB</span></div><div class="bar" role="img" aria-label="16 percent used"><div style="width:16%"></div></div></div>
+        <div class="row"><button class="btn sm">Open server</button><button class="btn ghost sm">Disconnect</button></div>
+      </div>
+    </div>
+    <div class="card kv" style="margin-top:14px">
+      <h3>Last backup</h3>
+      <div class="line"><span class="muted">Folder</span><span>12 minutes ago · <span class="pill ok">OK · 4 updated</span></span></div>
+      <div class="line"><span class="muted">Server</span><span>12 minutes ago · <span class="pill ok">OK · 2 restore points</span></span></div>
+    </div>
+    <p class="small muted" style="margin:14px 0 6px">Other states of the Server card's status line:</p>
+    <div class="row">
+      <span class="pill">Not connected</span><span class="pill warn">Can't reach the server · last backup 2 days ago</span>
+      <span class="pill warn">Not encrypted (http)</span><span class="pill err">Library full</span><span class="pill err">This PC was removed on the server</span><span class="pill warn">Update Syncer to use this server</span>
+    </div>
+    <div class="card flush" style="margin-top:14px">
+      <div class="item"><div class="grow"><div class="name">Keep old versions for</div><div class="faint small">For the backup folder. The server keeps restore points for 30 days; change that on the server.</div></div><button class="btn sm">30 days</button></div>
+    </div>
+  </div>
+
+  <h2>4. Syncer: connecting a PC</h2>
+  <div class="frame">
+    <div class="cap">Dialog after "Connect…" on an empty Server card</div>
+    <div class="card dialog kv">
+      <h3>Connect to your Syncer Server</h3>
+      <p class="muted" style="margin:0">On your server, open <b>PCs → Add a PC</b> and copy the link. It works once and for 15 minutes.</p>
+      <div><label for="lnk">Link from your server</label><input id="lnk" type="text" value="https://saves.example.com/#pair=Zk3vT9…"></div>
+      <div class="card" style="background:var(--surface-2);box-shadow:none">
+        <div class="line"><span class="muted">Server</span><span class="mono">saves.example.com</span></div>
+        <div class="line"><span class="muted">This PC will be</span><span>DESKTOP</span></div>
+        <p class="faint small" style="margin:8px 0 0">Syncer will send your game saves to this server. Whoever runs the server can read them.</p>
+      </div>
+      <div class="row" style="justify-content:flex-end"><button class="btn ghost">Cancel</button><button class="btn primary">Connect</button></div>
+    </div>
+    <p class="small muted" style="text-align:center;margin:12px 0 0">Errors, in the dialog: "This link was already used or has expired. Make a new one on the server." · "Can't reach saves.example.com." · "That address isn't encrypted. Syncer only uses http inside your home network."</p>
+  </div>
+
+  <h2>5. Syncer: restore dialog</h2>
+  <div class="frame">
+    <div class="cap">Restore from backup · Stardew Valley (the existing dialog: a radio list and one Restore button; the source pill and the "at" wording for server rows are new)</div>
+    <div class="card flush dialog" style="max-width:560px">
+      <label class="item" style="margin:0;font-weight:400"><input type="radio" name="pt" checked><div class="grow"><div class="name">Latest backup</div><div class="faint small">28 Nov 21:14</div></div><span class="pill accent">Server · LAPTOP</span></label>
+      <label class="item" style="margin:0;font-weight:400"><input type="radio" name="pt"><div class="grow"><div class="name">As it was at 28 Nov 18:40</div></div><span class="pill accent">Server · DESKTOP</span></label>
+      <label class="item" style="margin:0;font-weight:400"><input type="radio" name="pt"><div class="grow"><div class="name">As it was before 28 Nov 18:02</div></div><span class="pill">Folder</span></label>
+      <label class="item" style="margin:0;font-weight:400"><input type="radio" name="pt"><div class="grow"><div class="name">As it was at 27 Nov 23:40</div><div class="faint small">Saved before a restore · kept for a year</div></div><span class="pill accent">Server · DESKTOP</span></label>
+      <div class="item" style="justify-content:flex-end"><button class="btn ghost">Cancel</button><button class="btn primary">Restore</button></div>
+    </div>
+  </div>
+
+  <h2>6. Server: web pages</h2>
+  <p class="muted">Server-rendered pages, no JavaScript needed for the main actions. One column at phone width.</p>
+  <div class="frame">
+    <div class="cap">saves.example.com · Games</div>
+    <nav class="tabs" aria-label="Sections"><a href="#" aria-current="page">Games</a><a href="#">PCs</a><a href="#">Trash</a><a href="#">Settings</a><a href="#">Users</a><a href="#">Status</a></nav>
+    <div class="card" style="margin-bottom:14px"><div class="line"><span>3.2 GB of 20 GB used · 41 games · 2 PCs</span><span class="faint small">Trash 120 MB</span></div><div class="bar" role="img" aria-label="16 percent used"><div style="width:16%"></div></div></div>
+    <div class="card flush">
+      <div class="item"><div class="grow"><div class="name"><a href="#" style="color:inherit">Stardew Valley</a></div><div class="faint small">LAPTOP 2 hours ago · DESKTOP yesterday</div></div><span class="muted">18 restore points · 42 MB</span></div>
+      <div class="item"><div class="grow"><div class="name"><a href="#" style="color:inherit">Baldur's Gate 3</a></div><div class="faint small">DESKTOP 3 days ago</div></div><span class="muted">9 restore points · 1.1 GB</span></div>
+      <div class="item"><div class="grow"><div class="name"><a href="#" style="color:inherit">Satisfactory</a></div><div class="faint small">DESKTOP 12 days ago</div></div><span class="pill warn">1 damaged file · waiting for a PC</span><span class="muted">6 restore points · 310 MB</span></div>
+    </div>
+  </div>
+  <div class="frame">
+    <div class="cap">saves.example.com · Games · Stardew Valley</div>
+    <div class="card flush">
+      <div class="item"><div class="grow"><div class="name">28 Nov 2026 21:14</div><div class="faint small">From LAPTOP · 212 files · 14 MB</div></div><span class="pill ok">Latest</span><button class="btn sm">Download .zip</button><button class="btn ghost sm">Pin</button></div>
+      <div class="item"><div class="grow"><div class="name">27 Nov 2026 23:40</div><div class="faint small">From DESKTOP · saved before a restore</div></div><span class="pill accent">Protected · a year</span><button class="btn sm">Download .zip</button></div>
+      <div class="item"><div class="grow"><div class="name">21 Nov 2026 19:03</div><div class="faint small">From DESKTOP · 209 files · 14 MB</div></div><span class="pill">Weekly</span><button class="btn sm">Download .zip</button><button class="btn ghost sm">Pin</button></div>
+    </div>
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn danger sm">Move game to trash…</button></div>
+  </div>
+  <div class="frame">
+    <div class="cap">saves.example.com · PCs</div>
+    <div class="card kv" style="margin-bottom:14px">
+      <h3>Add a PC</h3>
+      <p class="muted" style="margin:0">In Syncer on that PC, open <b>Backup → Server → Connect…</b> and paste this link. It works once and expires in 15 minutes. It is shown only now.</p>
+      <div class="link"><code class="mono">https://saves.example.com/#pair=Zk3vT9qLw0pXr2mB8sYhNA</code><button class="btn sm">Copy</button></div>
+    </div>
+    <div class="card flush">
+      <div class="item"><div class="grow"><div class="name">DESKTOP</div><div class="faint small">Last backup 12 minutes ago · Syncer 1.4.0 · paired 28 Nov 2026</div></div><span class="pill ok">Active</span><button class="btn danger sm">Remove…</button></div>
+      <div class="item"><div class="grow"><div class="name">LAPTOP</div><div class="faint small">Last backup 2 hours ago · Syncer 1.4.0 · paired 28 Nov 2026</div></div><span class="pill ok">Active</span><button class="btn danger sm">Remove…</button></div>
+      <div class="item"><div class="grow"><div class="name">OLD-PC</div><div class="faint small">Last backup 14 months ago</div></div><span class="pill warn">Not seen for a year</span><button class="btn danger sm">Remove…</button></div>
+    </div>
+    <p class="faint small" style="margin:10px 4px 0">Removing a PC stops it from backing up here. Its restore points stay.</p>
+  </div>
+</main>
+</body>
+</html>

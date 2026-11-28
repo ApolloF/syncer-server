@@ -1,0 +1,18 @@
+# Build output and local data
+/bin/
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Secrets (safety baseline)
+.env
+.env.*
+!.env.example
+*.token
+*.pem
+*.key
+
+AGENTS.md
+CLAUDE.md
+.claude/
