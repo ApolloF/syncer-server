@@ -50,6 +50,22 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 			return 1
 		}
 		return 0
+	case "verify":
+		repair := false
+		for _, a := range args[1:] {
+			if a != "--repair" {
+				fmt.Fprintf(stderr, "syncer-server: verify takes only --repair, not %q\n", a)
+				return 2
+			}
+			repair = true
+		}
+		return verify(context.Background(), dataDir(lookup), repair, stdout, stderr)
+	case "rebuild-index":
+		if len(args) > 1 {
+			fmt.Fprintln(stderr, "syncer-server: rebuild-index takes no arguments")
+			return 2
+		}
+		return rebuildIndex(context.Background(), dataDir(lookup), stdout, stderr)
 	case "healthcheck":
 		listen, _ := lookup("SYNCER_LISTEN")
 		if err := healthcheck(listen); err != nil {
@@ -97,6 +113,7 @@ func serve(cfg config.Config) error {
 	if strings.HasPrefix(cfg.PublicURL, "http://") {
 		log.Warn("SYNCER_PUBLIC_URL is http://: the session cookie is sent without Secure; put the server behind an HTTPS proxy")
 	}
+	go maintain(ctx, idx, store, cfg, log)
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: newHandler(api.New(api.Options{

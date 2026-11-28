@@ -336,3 +336,29 @@ func TestVerifyFilesFindsProblems(t *testing.T) {
 		t.Fatalf("want 4 problems, got %v %v", probs, err)
 	}
 }
+
+func TestManifestsListsOnlyLayoutNames(t *testing.T) {
+	s := open(t, t.TempDir())
+	key := GameKey("game")
+	ids := []string{"20261128T030000Z-00000001", "20261128T030100Z-00000002"}
+	for _, id := range ids {
+		if err := s.WriteManifest("u1", key, id, []byte(`{}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stray := filepath.Join(s.Dir(), "libraries", "u1", "manifests", key, "notes.txt")
+	if err := os.WriteFile(stray, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	err := s.Manifests(func(user, gameKey, id string) error {
+		if user != "u1" || gameKey != key {
+			t.Errorf("got %s %s", user, gameKey)
+		}
+		got = append(got, id)
+		return nil
+	})
+	if err != nil || len(got) != 2 || got[0] != ids[0] || got[1] != ids[1] {
+		t.Fatalf("got %v, %v", got, err)
+	}
+}
