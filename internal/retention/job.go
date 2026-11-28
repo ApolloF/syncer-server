@@ -107,6 +107,12 @@ func (j *Job) Check(ctx context.Context) error {
 	return nil
 }
 
+// LastRun is the clock's time of the last complete run, zero when there was
+// none.
+func (j *Job) LastRun(ctx context.Context) (time.Time, error) {
+	return j.meta(ctx, metaRanAt)
+}
+
 func behind(now, last time.Time) bool {
 	return !last.IsZero() && now.Before(last.Add(-MaxBehind))
 }

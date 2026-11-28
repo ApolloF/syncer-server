@@ -71,7 +71,7 @@ func (a *API) updateDevice(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	err := a.auth.UpdatePC(r.Context(), clientAddr(r), pc.UserID, pc.ID,
+	err := a.auth.UpdatePC(r.Context(), ClientAddr(r), pc.UserID, pc.ID,
 		auth.DeviceUpdate{Name: req.Name, SyncthingID: req.SyncthingID, AppVersion: req.AppVersion})
 	switch {
 	case err == nil:
@@ -92,7 +92,7 @@ func (a *API) unpair(w http.ResponseWriter, r *http.Request) {
 		writeError(w, protocol.CodeUnauthorized, "this needs a PC token")
 		return
 	}
-	err := a.auth.RemovePC(r.Context(), clientAddr(r), pc.UserID, pc.ID, "self")
+	err := a.auth.RemovePC(r.Context(), ClientAddr(r), pc.UserID, pc.ID, "self")
 	if err != nil && !errors.Is(err, auth.ErrNotFound) {
 		a.internal(w, err)
 		return

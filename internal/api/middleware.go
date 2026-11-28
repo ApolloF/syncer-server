@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"strings"
 
@@ -18,15 +17,6 @@ type sessionKey struct{}
 
 // maxFormBytes bounds a web form body (the forms are a few fields).
 const maxFormBytes = 64 << 10
-
-// clientAddr is the address a request came from, for limits and the audit.
-func clientAddr(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
 
 func orDiscard(log *slog.Logger) *slog.Logger {
 	if log == nil {
@@ -47,7 +37,8 @@ func requireLibrary(svc *auth.Service, log *slog.Logger, next http.Handler) http
 		}
 		pc, err := svc.PC(r.Context(), token)
 		if errors.Is(err, auth.ErrUnauthorized) {
-			log.Warn("auth_failed", "kind", "token", "addr", clientAddr(r), "route", r.Pattern)
+			// the same shape as the auth service's auth_failed lines
+			log.Warn("auth_failed", "kind", "token", "addr", ClientAddr(r), "user", "", "reason", "bad_token")
 			writeError(w, protocol.CodeUnauthorized, "this PC is not paired with the server")
 			return
 		}
@@ -56,6 +47,7 @@ func requireLibrary(svc *auth.Service, log *slog.Logger, next http.Handler) http
 			writeProtocolError(w, &protocol.Error{Status: http.StatusInternalServerError, Code: codeInternal, Message: "server error"})
 			return
 		}
+		noteActor(r, pc.UserName, pc.Name)
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), libraryKey{}, pc)))
 	})
 }
@@ -102,6 +94,7 @@ func Session(svc *auth.Service, log *slog.Logger) func(http.Handler) http.Handle
 			if refreshed {
 				http.SetCookie(w, svc.SessionCookie(c.Value))
 			}
+			noteActor(r, sess.UserName, "")
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessionKey{}, sess)))
 		})
 	}

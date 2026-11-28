@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -21,6 +22,12 @@ type Config struct {
 	// ScrubMBPS is SYNCER_SCRUB_MBPS (default 50): the scrub reads at most
 	// this many megabytes per second.
 	ScrubMBPS int
+	// TrustedProxies is SYNCER_TRUSTED_PROXIES: the networks whose
+	// X-Forwarded-For is believed. Empty trusts no one.
+	TrustedProxies []netip.Prefix
+	// MetricsListen is SYNCER_METRICS_LISTEN: the address of the separate
+	// /metrics listener. Empty turns metrics off.
+	MetricsListen string
 }
 
 const (
@@ -59,6 +66,13 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		return Config{}, errors.New("SYNCER_SCRUB_MBPS is not a whole number of megabytes per second, like 50")
 	}
 	c.ScrubMBPS = mbps
+	if c.TrustedProxies, err = parseProxies(get("SYNCER_TRUSTED_PROXIES", "")); err != nil {
+		return Config{}, err
+	}
+	c.MetricsListen = get("SYNCER_METRICS_LISTEN", "")
+	if c.MetricsListen != "" && c.MetricsListen == c.Listen {
+		return Config{}, errors.New("SYNCER_METRICS_LISTEN is the same address as SYNCER_LISTEN: metrics must have a listener of their own")
+	}
 	if c.SetupToken != "" && len(c.SetupToken) < minSetupToken {
 		return Config{}, fmt.Errorf("SYNCER_SETUP_TOKEN is too short: use at least %d characters, or leave it unset and the server prints one", minSetupToken)
 	}
@@ -78,4 +92,27 @@ func checkPublicURL(raw string) error {
 		return fmt.Errorf("SYNCER_PUBLIC_URL %q must be a host name without a path: sub-paths are not supported", raw)
 	}
 	return nil
+}
+
+// parseProxies reads SYNCER_TRUSTED_PROXIES: addresses or CIDRs separated by
+// commas or spaces. A bare address is a network of one. A network of every
+// address is refused: it would let anyone choose the address that the logs
+// and the login limits see.
+func parseProxies(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, f := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
+		p, err := netip.ParsePrefix(f)
+		if err != nil {
+			a, aerr := netip.ParseAddr(f)
+			if aerr != nil {
+				return nil, fmt.Errorf("SYNCER_TRUSTED_PROXIES: %q is not an address or a CIDR like 172.18.0.0/16", f)
+			}
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		if p.Bits() == 0 {
+			return nil, fmt.Errorf("SYNCER_TRUSTED_PROXIES: %q trusts every address: list your proxy's network instead", f)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }
