@@ -1,0 +1,20 @@
+services:
+  syncer-server:
+    build: .
+    image: ghcr.io/apollof/syncer-server:latest
+    restart: unless-stopped
+    ports:
+      - "${SYNCER_PORT:-8080}:8080"
+    environment:
+      # The address people reach this server at (a host name, no path).
+      SYNCER_PUBLIC_URL: ${SYNCER_PUBLIC_URL:-http://localhost:8080}
+    volumes:
+      - syncer-data:/data
+    read_only: true
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  syncer-data:
