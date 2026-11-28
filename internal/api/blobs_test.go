@@ -134,6 +134,49 @@ func TestPutBlobErrors(t *testing.T) {
 	}
 }
 
+// Sending a blob again heals it when the scrub marked it corrupt or its file
+// is gone. Its row counts against the quota already, so that costs nothing
+// more and works in a library that has no room for it twice.
+func TestPutBlobHealsInAFullLibrary(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	user := e.user("ann", 1000)
+	tok, _ := e.pc(user, "Desk")
+	content := strings.Repeat("s", 600)
+	h := e.putBlob(tok, content)
+	healed := func(what string) {
+		t.Helper()
+		rec := e.do("GET", "/api/v1/blobs/"+h, tok, "")
+		if rec.Code != http.StatusOK || rec.Body.String() != content {
+			t.Fatalf("%s: GET %d", what, rec.Code)
+		}
+		var lib protocol.Library
+		decodeBody(t, e.do("GET", "/api/v1/library", tok, ""), &lib)
+		if lib.Quota.Used != 600 {
+			t.Fatalf("%s: used %d, want 600", what, lib.Quota.Used)
+		}
+	}
+
+	e.exec(`UPDATE blobs SET corrupt = 1 WHERE sha256 = ?`, h)
+	e.putBlob(tok, content)
+	healed("corrupt")
+
+	if err := e.store.RemoveBlob(user, h); err != nil {
+		t.Fatal(err)
+	}
+	var res protocol.BlobCheckResult
+	decodeBody(t, e.do("POST", "/api/v1/blobs/check", tok, `{"hashes":["`+h+`"]}`), &res)
+	if !slices.Equal(res.Missing, []string{h}) {
+		t.Fatalf("a blob without its file: missing %v", res.Missing)
+	}
+	e.putBlob(tok, content)
+	healed("file gone")
+
+	// New content still needs room.
+	other := strings.Repeat("t", 600)
+	expect(t, e.do("PUT", "/api/v1/blobs/"+hashOf([]byte(other)), tok, other), http.StatusInsufficientStorage, protocol.CodeQuotaExceeded)
+}
+
 func TestUploads(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
