@@ -101,6 +101,8 @@ func (s *Service) PutBlob(ctx context.Context, c Caller, hash string, size int64
 		return err
 	}
 	defer release()
+	unlock := s.LockBlob(c.User, hash)
+	defer unlock()
 	if _, err := s.store.Put(c.User, hash, size, r); err != nil {
 		return putError(err)
 	}
@@ -118,11 +120,27 @@ func putError(err error) error {
 }
 
 // addBlob records a stored blob; a corrupt mark goes, since the bytes were
-// just written and checked.
+// just written and checked, and so does a mark that the blob is unused, so
+// cleanup gives it a day again before it may go.
 func (s *Service) addBlob(ctx context.Context, q querier, user, hash string, size int64) error {
 	_, err := q.ExecContext(ctx, `INSERT INTO blobs (user, sha256, size, created) VALUES (?, ?, ?, ?)
-		ON CONFLICT (user, sha256) DO UPDATE SET corrupt = 0`, user, hash, size, s.now().Unix())
+		ON CONFLICT (user, sha256) DO UPDATE SET corrupt = 0, unreferenced_since = 0`, user, hash, size, s.now().Unix())
 	return err
+}
+
+// LockBlob holds off every store and delete of one blob of user's library
+// until unlock: cleanup holds it from the check that a blob is unused until
+// its file is gone, so an upload of the same content in between cannot
+// leave a row without a file.
+func (s *Service) LockBlob(user, hash string) (unlock func()) {
+	return s.blobs.lock(user + "/" + hash)
+}
+
+// LockLibrary holds off commits, copies and trash requests of user's
+// library until unlock. Retention holds it while it changes the library's
+// restore points.
+func (s *Service) LockLibrary(user string) (unlock func()) {
+	return s.users.lock(user)
 }
 
 // OpenBlob opens a blob of the library for reading.
@@ -299,6 +317,8 @@ func (s *Service) AppendUpload(ctx context.Context, c Caller, id string, offset,
 		u.Offset = end
 		return u, nil
 	}
+	unlockBlob := s.LockBlob(c.User, p.hash)
+	defer unlockBlob()
 	if _, err := s.store.Import(c.User, p.hash, s.uploadPath(id)); err != nil {
 		// Import removed the file: the upload cannot go on.
 		if derr := s.dropUpload(ctx, id); derr != nil {
