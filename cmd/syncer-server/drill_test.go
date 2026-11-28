@@ -307,7 +307,7 @@ func TestRestoreFromDatabaseCopy(t *testing.T) {
 	orphan := writeOrphan(t, s, ann, "stardew", clock.Now().Add(-time.Hour))
 
 	clock.Add(time.Hour)
-	copyPath, err := s.idx.Backup(ctx, filepath.Join(dir, blobstore.DBBackupsDir), clock.Now())
+	copyPath, _, err := s.idx.Backup(ctx, filepath.Join(dir, blobstore.DBBackupsDir), clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

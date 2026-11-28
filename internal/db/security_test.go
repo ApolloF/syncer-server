@@ -29,7 +29,7 @@ func TestSecurityLogReplayedOntoOlderCopy(t *testing.T) {
 	dir := t.TempDir()
 	live := openDB(t, filepath.Join(dir, "syncer-server.db"))
 	seedUsers(t, live)
-	old, err := live.Backup(ctx, filepath.Join(dir, "db-backups"), time.Date(2026, 11, 27, 3, 0, 0, 0, time.UTC))
+	old, _, err := live.Backup(ctx, filepath.Join(dir, "db-backups"), time.Date(2026, 11, 27, 3, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}

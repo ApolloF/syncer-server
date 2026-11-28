@@ -10,7 +10,7 @@ This works while backups are running because of how the server writes:
 
 - Blobs and manifests are written once (temp file, fsync, rename) and never changed, so a copy has each of them whole or not at all.
 - Every restore point is written as a manifest file before its database row, so a manifest newer than the database copy in your backup can be added back.
-- Every night (and at every start) the server writes a consistent copy of its database to `db-backups/`, and keeps 7. If the live database in your backup was caught mid-write, that copy is the way back.
+- Once per UTC day (at the first start of the day, or within the hour after midnight) the server writes a consistent copy of its database to `db-backups/`, and keeps 7. A copy that is there is never replaced, so restarting a damaged server later that day keeps the good copy. If the live database in your backup was caught mid-write, that copy is the way back.
 - `security.log` records removed PCs, removed users and password changes. It is replayed at every start, so an old database cannot bring back a PC you removed.
 
 The folder must be on a local filesystem, not NFS or SMB (SQLite's locking needs it). `tmp/` holds uploads in progress; you can leave it out of the backup.
@@ -48,7 +48,7 @@ An upload that was half sent when the copy was taken comes back as a pending upl
 
 ### The first day
 
-The database copy is made at every start and then once per UTC day. The very first one is made before you set up the admin, so it knows no users: `rebuild-index` on it skips every restore point ("the database has no user ..."). After setting up, restart the server once (or wait until the next day) so `db-backups/` has a copy that knows your users.
+No database copy is made while the server has no users, since `rebuild-index` would skip every restore point on such a copy ("the database has no user ..."). The first copy is made within an hour of setting up the admin; there is no need to restart for it.
 
 ## The restore drill
 
@@ -62,4 +62,4 @@ Done on 2026-11-28 with the server from this repository at the commit that added
 6. `verify` on the copy: "checked 68 blobs and 7 manifests ... every restore point can be restored", exit 0.
 7. On a second copy of the same backup, deleted `syncer-server.db` and its `-wal` and `-shm`, put the nightly copy in its place, and ran `rebuild-index`: "added snapshot ... added 1 restore points" (the game committed after the nightly copy). `verify --repair`: "checked 66 blobs and 6 manifests ... every restore point can be restored". A server on it listed the same 5 games and 6 restore points, and every file fetched with a matching hash.
 
-The first round of the drill, before the restart in step 3, showed what "The first day" above describes: the copy itself came back whole (4 restore points, `verify` clean), but `rebuild-index` on the nightly copy from the very first start skipped every manifest because that copy had no users yet.
+The first round of the drill, before the restart in step 3, showed why "The first day" above is how it is: the copy itself came back whole (4 restore points, `verify` clean), but `rebuild-index` on the nightly copy from the very first start skipped every manifest because that copy had no users yet. The server at that time copied at every start; it now makes no copy before the first user and never replaces a day's copy.

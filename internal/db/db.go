@@ -21,6 +21,9 @@ type DB struct {
 	// beforeCommit, when set (tests only), runs after a Tx's function
 	// succeeded and before the transaction commits.
 	beforeCommit func()
+	// beforeBackupLink, when set (tests only), runs after a database copy
+	// was written to its temp file and before it is linked into place.
+	beforeBackupLink func()
 }
 
 // Open opens or creates the index at path and creates schema v1 when the
