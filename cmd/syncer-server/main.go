@@ -66,14 +66,19 @@ func newHandler() http.Handler {
 }
 
 func serve(cfg config.Config) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	idx, err := openStorage(ctx, cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = idx.Close() }()
 	srv := &http.Server{
 		Addr:              cfg.Listen,
 		Handler:           newHandler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	fmt.Fprintf(os.Stdout, "syncer-server %s listening on %s for %s\n", version, cfg.Listen, cfg.PublicURL)

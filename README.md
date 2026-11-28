@@ -2,7 +2,7 @@
 
 A backup server you host yourself for [Syncer](https://github.com/ApolloF/syncer), the app that keeps PC game saves in sync between your Windows PCs.
 
-**In development.** The server starts and answers `/healthz`; backups, sign-in and the web pages are not built yet.
+**In development.** The server starts, sets up its data folder and answers `/healthz`; backups, sign-in and the web pages are not built yet.
 
 ## What it will be
 
