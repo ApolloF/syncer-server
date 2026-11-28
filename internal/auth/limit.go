@@ -7,10 +7,13 @@ import (
 	"time"
 )
 
-// maxTracked bounds each limiter's memory. When it is full of live entries
-// a new address or name is refused: failing closed keeps the limits
-// meaningful under a flood from many addresses.
+// maxTracked bounds each limiter's memory. What happens to a new address or
+// name when that many are live is up to the limiter: see window and lockout.
 const maxTracked = 100_000
+
+// sweepEvery is how often a full limiter looks for entries to drop, so a
+// flood of new keys does not cost a walk over every entry each.
+const sweepEvery = time.Second
 
 // addrKey is the key an address is limited by: the address itself for
 // IPv4, its /64 for IPv6 (one host usually has the whole /64).
@@ -32,11 +35,17 @@ func addrKey(addr string) string {
 func nameKey(name string) string { return strings.ToLower(name) }
 
 // window allows at most max tries per key within per, as a sliding window.
+//
+// When maxTracked keys are live, a try from a new key goes ahead untracked.
+// Refusing it would let anyone with that many addresses (two IPv6 /48s are
+// enough) lock everyone out, and an attacker with that many addresses is not
+// slowed by a per-address limit anyway; the name lock still bounds guessing.
 type window struct {
 	mu    sync.Mutex
 	max   int
 	per   time.Duration
 	tries map[string][]time.Time
+	swept time.Time
 }
 
 func newWindow(max int, per time.Duration) *window {
@@ -47,16 +56,19 @@ func newWindow(max int, per time.Duration) *window {
 func (w *window) allow(key string, now time.Time) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	live := w.live(w.tries[key], now)
-	if len(live) == 0 && len(w.tries) >= maxTracked {
-		w.sweep(now)
-		if len(w.tries) >= maxTracked {
-			return false
-		}
-	}
+	ts, tracked := w.tries[key]
+	live := w.live(ts, now)
 	if len(live) >= w.max {
 		w.tries[key] = live
 		return false
+	}
+	if !tracked && len(w.tries) >= maxTracked {
+		if now.Sub(w.swept) >= sweepEvery || now.Before(w.swept) {
+			w.sweep(now)
+		}
+		if len(w.tries) >= maxTracked {
+			return true
+		}
 	}
 	w.tries[key] = append(live, now)
 	return true
@@ -71,6 +83,7 @@ func (w *window) live(ts []time.Time, now time.Time) []time.Time {
 }
 
 func (w *window) sweep(now time.Time) {
+	w.swept = now
 	for k, ts := range w.tries {
 		if len(w.live(ts, now)) == 0 {
 			delete(w.tries, k)
@@ -80,14 +93,28 @@ func (w *window) sweep(now time.Time) {
 
 // lockout counts failures per key: max failures within per lock the key
 // for lock. Tries in flight count against the limit, so concurrent tries
-// cannot get past it either.
+// cannot get past it either. When maxTracked keys are live a new key is
+// refused: letting it through untracked would lift the lock for that name.
 type lockout struct {
 	mu      sync.Mutex
 	max     int
 	per     time.Duration
 	lock    time.Duration
 	entries map[string]*lockEntry
+	swept   time.Time
 }
+
+// outcome is how a try that lockout.begin let through ended.
+type outcome int
+
+const (
+	// tryAbandoned learned nothing about the password (the client went
+	// away, the database failed, no hash slot was free): it neither counts
+	// as a failure nor clears the failures before it.
+	tryAbandoned outcome = iota
+	tryFailed
+	trySucceeded
+)
 
 type lockEntry struct {
 	fails    []time.Time
@@ -107,7 +134,9 @@ func (l *lockout) begin(key string, now time.Time) bool {
 	e := l.entries[key]
 	if e == nil {
 		if len(l.entries) >= maxTracked {
-			l.sweep(now)
+			if now.Sub(l.swept) >= sweepEvery || now.Before(l.swept) {
+				l.sweep(now)
+			}
 			if len(l.entries) >= maxTracked {
 				return false
 			}
@@ -128,7 +157,7 @@ func (l *lockout) begin(key string, now time.Time) bool {
 
 // end records the outcome of a try begin allowed. A success forgets the
 // key's failures; the max-th failure locks the key.
-func (l *lockout) end(key string, now time.Time, failed bool) {
+func (l *lockout) end(key string, now time.Time, o outcome) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	e := l.entries[key]
@@ -136,7 +165,10 @@ func (l *lockout) end(key string, now time.Time, failed bool) {
 		return
 	}
 	e.inFlight--
-	if !failed {
+	switch o {
+	case tryAbandoned:
+		return
+	case trySucceeded:
 		e.fails = nil
 		return
 	}
@@ -156,9 +188,31 @@ func (l *lockout) live(ts []time.Time, now time.Time) []time.Time {
 }
 
 func (l *lockout) sweep(now time.Time) {
+	l.swept = now
 	for k, e := range l.entries {
 		if e.inFlight == 0 && !now.Before(e.until) && len(l.live(e.fails, now)) == 0 {
 			delete(l.entries, k)
 		}
 	}
+}
+
+// budget allows at most max events a minute, counted in one-minute steps.
+type budget struct {
+	mu    sync.Mutex
+	max   int
+	start time.Time
+	n     int
+}
+
+func (b *budget) take(now time.Time) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if now.Sub(b.start) >= time.Minute || now.Before(b.start) {
+		b.start, b.n = now, 0
+	}
+	if b.n >= b.max {
+		return false
+	}
+	b.n++
+	return true
 }
