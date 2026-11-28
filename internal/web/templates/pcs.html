@@ -1,0 +1,46 @@
+{{define "content"}}{{with .Data}}
+<h1 class="sr-only">PCs</h1>
+<section class="card kv gap">
+  <h2>Add a PC</h2>
+  {{- with .Link}}
+  <p class="muted">In Syncer on that PC, open <b>Backup → Server → Connect…</b> and paste this link. It works once and expires at {{when .Expires}}. It is shown only now.</p>
+  <div class="link"><label for="pairlink" class="sr-only">Pairing link</label><input id="pairlink" class="mono" type="text" readonly value="{{.URL}}"></div>
+  {{- else}}
+  <p class="muted">Make a link, then paste it in Syncer on that PC under <b>Backup → Server → Connect…</b>. It works once and for 15 minutes.</p>
+  <form method="post" action="/pcs/pair">
+    {{template "csrf" $}}
+    <button class="btn primary sm" type="submit">Make a pairing link</button>
+  </form>
+  {{- end}}
+</section>
+{{- with .Confirm}}
+<section class="card kv gap confirm" aria-labelledby="confirm-h">
+  <h2 id="confirm-h">Remove {{.Name}}?</h2>
+  <p class="muted">It stops backing up here at once and can't connect again without a new pairing link. Its restore points stay.</p>
+  <form method="post" action="/pcs/{{.ID}}/remove" class="row end">
+    {{template "csrf" $}}
+    <a class="btn ghost" href="/pcs">Cancel</a>
+    <button class="btn danger" type="submit">Remove</button>
+  </form>
+</section>
+{{- end}}
+<ul class="card flush list">
+  {{- range .PCs}}
+  <li class="item">
+    <div class="grow">
+      <div class="name">{{.Name}}</div>
+      <div class="faint small">{{if .LastBackup.IsZero}}No backup yet{{else}}Last backup {{ago .LastBackup}}{{end}}{{with .AppVersion}} · Syncer {{.}}{{end}} · paired {{day .Paired}}</div>
+    </div>
+    {{- if .Active}}
+    <span class="pill ok">Active</span>
+    {{- else}}
+    <span class="pill warn">Not seen for {{span .LastSeen}}</span>
+    {{- end}}
+    <a class="btn danger sm" href="/pcs?remove={{.ID}}">Remove…<span class="sr-only"> {{.Name}}</span></a>
+  </li>
+  {{- else}}
+  <li class="item muted">No PCs yet.</li>
+  {{- end}}
+</ul>
+<p class="faint small note">Removing a PC stops it from backing up here. Its restore points stay.</p>
+{{end}}{{end}}

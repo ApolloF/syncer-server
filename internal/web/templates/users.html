@@ -1,0 +1,49 @@
+{{define "content"}}{{with .Data}}
+<h1>Users</h1>
+{{- with .Invite}}
+<section class="card kv gap">
+  <h2>Invite link for {{$.Data.For}}</h2>
+  <p class="muted">Send this link to {{$.Data.For}}; on it they choose a password. It works once and expires on {{when .Expires}}. It is shown only now.</p>
+  <div class="link"><label for="invitelink" class="sr-only">Invite link</label><input id="invitelink" class="mono" type="text" readonly value="{{.URL}}"></div>
+</section>
+{{- end}}
+<ul class="card flush list gap">
+  {{- range .Users}}
+  <li class="item">
+    <div class="grow">
+      <div class="name">{{.Name}}{{if eq .Role "admin"}} <span class="pill accent">Admin</span>{{end}}</div>
+      <div class="faint small">{{size .Used}} of {{size .QuotaBytes}} used · since {{day .Created}}</div>
+    </div>
+    {{- if not .HasPassword}}
+    <span class="pill warn">No password yet</span>
+    <form method="post" action="/users/{{.ID}}/invite">
+      {{template "csrf" $}}
+      <button class="btn sm" type="submit">Invite link<span class="sr-only"> for {{.Name}}</span></button>
+    </form>
+    {{- end}}
+    <form method="post" action="/users/{{.ID}}/quota" class="row quota">
+      {{template "csrf" $}}
+      <label for="quota-{{.ID}}" class="small muted">Quota in GB</label>
+      <input id="quota-{{.ID}}" name="quota" type="number" min="0.1" step="any" inputmode="decimal" value="{{gib .QuotaBytes}}" required>
+      <button class="btn sm" type="submit">Save<span class="sr-only"> quota of {{.Name}}</span></button>
+    </form>
+  </li>
+  {{- end}}
+</ul>
+<section class="card kv">
+  <h2>Create a user</h2>
+  <form method="post" action="/users" class="kv">
+    {{template "csrf" $}}
+    <div><label for="name">User name</label><input id="name" name="name" type="text" autocomplete="off" maxlength="64" value="{{.Form.Name}}" required></div>
+    <div><label for="role">Role</label>
+      <select id="role" name="role">
+        <option value="user"{{if ne .Form.Role "admin"}} selected{{end}}>User: their own games and PCs</option>
+        <option value="admin"{{if eq .Form.Role "admin"}} selected{{end}}>Admin: also users and the server</option>
+      </select></div>
+    <div><label for="quota">Quota in GB</label><input id="quota" name="quota" type="number" min="0.1" step="any" inputmode="decimal" value="{{.Form.Quota}}" required></div>
+    <div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" aria-describedby="pwhelp"><p id="pwhelp" class="faint small">Leave it empty to get an invite link, on which they choose their own.</p></div>
+    <div><label for="again">Password again</label><input id="again" name="again" type="password" autocomplete="new-password"></div>
+    <div class="row end"><button class="btn primary" type="submit">Create user</button></div>
+  </form>
+</section>
+{{end}}{{end}}

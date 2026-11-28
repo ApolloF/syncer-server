@@ -10,7 +10,7 @@ import (
 )
 
 func TestHealthz(t *testing.T) {
-	srv := httptest.NewServer(newHandler(http.NotFoundHandler()))
+	srv := httptest.NewServer(newHandler(http.NotFoundHandler(), http.NotFoundHandler()))
 	defer srv.Close()
 	_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
 	if err := healthcheck("127.0.0.1:" + port); err != nil {

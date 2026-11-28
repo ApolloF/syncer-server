@@ -1,0 +1,55 @@
+{{define "content"}}{{with .Data}}
+<p class="crumbs small"><a href="/games">Games</a></p>
+<h1>{{.Game.Title}}</h1>
+{{- if .Game.Trashed}}
+<p class="muted"><span class="pill warn">In the trash</span> Restore it on the <a href="/trash">Trash</a> page, or a PC that still backs it up takes it out at its next backup.</p>
+{{- end}}
+{{- if .ConfirmTrash}}
+<section class="card kv gap confirm" aria-labelledby="confirm-h">
+  <h2 id="confirm-h">Move {{.Game.Title}} to the trash?</h2>
+  <p class="muted">Its restore points stay in the trash for 30 days, then they are deleted for good. A PC that still backs this game up takes it out of the trash at its next backup.</p>
+  <form method="post" action="/games/{{.Game.Key}}/trash" class="row end">
+    {{template "csrf" $}}
+    <a class="btn ghost" href="/games/{{.Game.Key}}">Cancel</a>
+    <button class="btn danger" type="submit">Move to trash</button>
+  </form>
+</section>
+{{- end}}
+<ul class="card flush list">
+  {{- range .Points}}
+  <li class="item">
+    <div class="grow">
+      <div class="name"><time datetime="{{stamp .CommittedAt}}">{{when .CommittedAt}}</time></div>
+      <div class="faint small">From {{or .PCName "a removed PC"}} · {{if eq .Kind "protect"}}{{or .Note "saved before a restore"}}{{else}}{{plural .Files "file"}} · {{size .Bytes}}{{end}}{{if .Copied}} · copied from another game{{end}}</div>
+    </div>
+    {{- if .Latest}}
+    <span class="pill ok">Latest</span>
+    {{- end}}
+    {{- if eq .Kind "protect"}}
+    <span class="pill accent">Protected · a year</span>
+    {{- else if .Pinned}}
+    <span class="pill accent">Pinned · a year</span>
+    {{- end}}
+    <a class="btn sm" href="/games/{{$.Data.Game.Key}}/points/{{.ID}}/zip">Download .zip<span class="sr-only"> of {{when .CommittedAt}}</span></a>
+    {{- if ne .Kind "protect"}}
+    <form method="post" action="/games/{{$.Data.Game.Key}}/points/{{.ID}}/{{if .Pinned}}unpin{{else}}pin{{end}}">
+      {{template "csrf" $}}
+      <button class="btn ghost sm" type="submit">{{if .Pinned}}Unpin{{else}}Pin{{end}}<span class="sr-only"> {{when .CommittedAt}}</span></button>
+    </form>
+    {{- end}}
+  </li>
+  {{- else}}
+  <li class="item muted">No restore points.</li>
+  {{- end}}
+</ul>
+<div class="row between gap-top">
+  {{- if .Next}}
+  <a class="btn ghost sm" href="/games/{{.Game.Key}}?before={{.Next}}">Older restore points</a>
+  {{- else}}
+  <span></span>
+  {{- end}}
+  {{- if and (not .Game.Trashed) (not .ConfirmTrash)}}
+  <a class="btn danger sm" href="/games/{{.Game.Key}}?confirm=trash">Move game to trash…</a>
+  {{- end}}
+</div>
+{{end}}{{end}}

@@ -1,0 +1,14 @@
+{{define "content"}}{{with .Data}}
+<section class="card kv narrow">
+  <h1>Sign in</h1>
+  {{- if .SetupOpen}}
+  <p class="muted">This server has no users yet. <a href="/setup">Set it up</a> first.</p>
+  {{- end}}
+  <form method="post" action="/signin" class="kv">
+    {{template "csrf" $}}
+    <div><label for="name">User name</label><input id="name" name="name" type="text" autocomplete="username" value="{{.Name}}" required autofocus></div>
+    <div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+    <div class="row end"><button class="btn primary" type="submit">Sign in</button></div>
+  </form>
+</section>
+{{end}}{{end}}

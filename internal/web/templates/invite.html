@@ -1,0 +1,13 @@
+{{define "content"}}{{with .Data}}
+<section class="card kv narrow">
+  <h1>Set your password</h1>
+  <p class="muted">You were invited to this Syncer Server. Choose a password to sign in with; the link then stops working.</p>
+  <form method="post" action="/invite" class="kv">
+    {{template "csrf" $}}
+    <input type="hidden" name="code" value="{{.Code}}">
+    <div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="10" required aria-describedby="pwhelp"><p id="pwhelp" class="faint small">At least 10 characters.</p></div>
+    <div><label for="again">Password again</label><input id="again" name="again" type="password" autocomplete="new-password" minlength="10" required></div>
+    <div class="row end"><button class="btn primary" type="submit">Set password</button></div>
+  </form>
+</section>
+{{end}}{{end}}

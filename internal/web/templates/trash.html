@@ -1,0 +1,21 @@
+{{define "content"}}{{with .Data}}
+<h1>Trash</h1>
+<p class="muted">Games stay here for 30 days, then they are deleted for good. What only the trash holds takes {{size .Trash}}.</p>
+<h2>Games</h2>
+<ul class="card flush list">
+  {{- range .Games}}
+  <li class="item">
+    <div class="grow">
+      <div class="name">{{.Title}}</div>
+      <div class="faint small">Moved here {{ago .TrashedAt}} · deleted for good on {{day .Until}} · {{plural .Points "restore point"}} · {{size .Bytes}}</div>
+    </div>
+    <form method="post" action="/trash/{{.Key}}/restore">
+      {{template "csrf" $}}
+      <button class="btn sm" type="submit">Restore<span class="sr-only"> {{.Title}}</span></button>
+    </form>
+  </li>
+  {{- else}}
+  <li class="item muted">No games in the trash.</li>
+  {{- end}}
+</ul>
+{{end}}{{end}}

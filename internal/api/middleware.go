@@ -28,6 +28,10 @@ func clientAddr(r *http.Request) string {
 	return host
 }
 
+// ClientAddr is the address a request came from, as the API and the web
+// pages record it.
+func ClientAddr(r *http.Request) string { return clientAddr(r) }
+
 func orDiscard(log *slog.Logger) *slog.Logger {
 	if log == nil {
 		return slog.New(slog.NewTextHandler(io.Discard, nil))

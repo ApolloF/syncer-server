@@ -22,6 +22,7 @@ import (
 	"github.com/ApolloF/syncer-server/internal/config"
 	"github.com/ApolloF/syncer-server/internal/db"
 	"github.com/ApolloF/syncer-server/internal/library"
+	"github.com/ApolloF/syncer-server/internal/web"
 )
 
 var version = "dev"
@@ -79,9 +80,10 @@ func run(args []string, lookup func(string) (string, bool), stdout, stderr io.Wr
 	}
 }
 
-func newHandler(apiHandler http.Handler) http.Handler {
+func newHandler(apiHandler, webHandler http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", apiHandler)
+	mux.Handle("/", webHandler)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintln(w, "ok")
@@ -114,14 +116,19 @@ func serve(cfg config.Config) error {
 		log.Warn("SYNCER_PUBLIC_URL is http://: the session cookie is sent without Secure; put the server behind an HTTPS proxy")
 	}
 	go maintain(ctx, idx, store, cfg, log)
+	lib := library.New(idx, store, library.Options{MinFreeBytes: cfg.MinFreeBytes, Logger: log})
+	pages, err := web.New(web.Options{Auth: svc, Library: lib, DB: idx, Logger: log, Version: version})
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: newHandler(api.New(api.Options{
 			Auth:    svc,
-			Library: library.New(idx, store, library.Options{MinFreeBytes: cfg.MinFreeBytes, Logger: log}),
+			Library: lib,
 			Logger:  log,
 			Version: version,
-		}).Handler()),
+		}).Handler(), pages.Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

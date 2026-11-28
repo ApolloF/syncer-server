@@ -1,0 +1,14 @@
+{{define "content"}}
+<h1>Settings</h1>
+<section class="card kv">
+  <h2>Password</h2>
+  <form method="post" action="/settings/password" class="kv">
+    {{template "csrf" .}}
+    <input type="text" name="username" autocomplete="username" value="{{.Session.UserName}}" hidden>
+    <div><label for="current">Current password</label><input id="current" name="current" type="password" autocomplete="current-password" required></div>
+    <div><label for="password">New password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="10" required aria-describedby="pwhelp"><p id="pwhelp" class="faint small">At least 10 characters. Every other browser is signed out.</p></div>
+    <div><label for="again">New password again</label><input id="again" name="again" type="password" autocomplete="new-password" minlength="10" required></div>
+    <div class="row end"><button class="btn primary" type="submit">Change password</button></div>
+  </form>
+</section>
+{{end}}
