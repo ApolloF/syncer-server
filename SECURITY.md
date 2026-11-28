@@ -19,7 +19,7 @@ The threat model is in [docs/design.md](docs/design.md) (section Architecture, "
 
 Each release has `SHA256SUMS`, signed with this repo's own release key, and build provenance from GitHub Actions for the image and each binary.
 
-The public key is [release-signing-key.pub](release-signing-key.pub) in this repo (OpenSSH's allowed-signers format). Check the signature, then the files:
+The public key is [release-signing-key.pub](release-signing-key.pub) in this repo (OpenSSH's allowed-signers format), fingerprint `SHA256:/VCmbo8EI9VETCfYIE1BqE6Hhoe6cw82VvpyInOT2Yk`. Check the signature, then the files:
 
 ```sh
 ssh-keygen -Y verify -f release-signing-key.pub -I syncer-server-release -n syncer-server-release \
