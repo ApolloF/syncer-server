@@ -117,12 +117,12 @@ func serve(cfg config.Config) error {
 	if strings.HasPrefix(cfg.PublicURL, "http://") {
 		log.Warn("SYNCER_PUBLIC_URL is http://: the session cookie is sent without Secure; put the server behind an HTTPS proxy")
 	}
-	go maintain(ctx, idx, store, cfg, log)
 	lib := library.New(idx, store, library.Options{MinFreeBytes: cfg.MinFreeBytes, Logger: log})
 	cleanup := retention.New(retention.Options{DB: idx, Store: store, Library: lib, Logger: log})
 	cleanupDone := make(chan struct{})
 	go func() { defer close(cleanupDone); cleanup.Loop(ctx) }()
 	defer func() { stop(); <-cleanupDone }() // before the index closes
+	go maintain(ctx, idx, store, cfg, log)
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: observe(newHandler(api.New(api.Options{
