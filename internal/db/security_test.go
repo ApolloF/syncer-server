@@ -15,7 +15,7 @@ func seedUsers(t *testing.T, d *DB) {
 			('u1', 'florian', 'h1', 'admin', 1, 1, 1), ('u2', 'sam', 'h2', 'user', 1, 1, 1), ('u3', 'kim', 'h3', 'user', 1, 1, 1)`,
 		`INSERT INTO sessions (hash, user, csrf, created, seen) VALUES ('s1', 'u1', 'c', 1, 1), ('s2', 'u2', 'c', 1, 1), ('s3', 'u3', 'c', 1, 1)`,
 		`INSERT INTO pcs (id, user, name, token_hash, created) VALUES ('p1', 'u1', 'desk', 't1', 1), ('p2', 'u1', 'laptop', 't2', 1), ('p3', 'u2', 'pc', 't3', 1)`,
-		`INSERT INTO invites (hash, user, expires) VALUES ('i2', 'u2', 99)`,
+		`INSERT INTO invites (hash, user, expires) VALUES ('i2', 'u2', 99), ('i3', 'u3', 99)`,
 		`INSERT INTO pair_codes (hash, user, expires) VALUES ('c2', 'u2', 99)`,
 	} {
 		mustExec(t, d, q)
@@ -83,6 +83,7 @@ func TestSecurityLogReplayedOntoOlderCopy(t *testing.T) {
 		`SELECT count(*) FROM pair_codes WHERE user = 'u2'`:                 0,
 		`SELECT count(*) FROM users WHERE id = 'u3' AND pw_hash = ''`:       1,
 		`SELECT count(*) FROM sessions WHERE user = 'u3'`:                   0,
+		`SELECT count(*) FROM invites WHERE user = 'u3'`:                    0,
 		`SELECT count(*) FROM users WHERE id = 'u1' AND pw_hash = 'h1'`:     1,
 		`SELECT count(*) FROM sessions WHERE user = 'u1'`:                   1,
 	} {

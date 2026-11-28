@@ -40,3 +40,19 @@ func TestPublicURLRejected(t *testing.T) {
 		t.Error("a missing SYNCER_PUBLIC_URL was accepted")
 	}
 }
+
+func TestSetupToken(t *testing.T) {
+	base := map[string]string{"SYNCER_PUBLIC_URL": "https://saves.example.com"}
+	c, err := Load(env(base))
+	if err != nil || c.SetupToken != "" {
+		t.Fatalf("no SYNCER_SETUP_TOKEN: %+v, %v", c, err)
+	}
+	base["SYNCER_SETUP_TOKEN"] = "short"
+	if _, err := Load(env(base)); err == nil {
+		t.Error("a short SYNCER_SETUP_TOKEN was accepted")
+	}
+	base["SYNCER_SETUP_TOKEN"] = "a-long-enough-setup-token"
+	if c, err := Load(env(base)); err != nil || c.SetupToken != "a-long-enough-setup-token" {
+		t.Fatalf("got %+v, %v", c, err)
+	}
+}

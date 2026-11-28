@@ -26,6 +26,8 @@ SYNCER_PUBLIC_URL=https://saves.example.com docker compose up -d
 
 Without Docker: `SYNCER_PUBLIC_URL=http://localhost:8080 SYNCER_DATA=./data go run ./cmd/syncer-server`.
 
+On the first start, while there are no users yet, the server prints a setup token to its log; open `<SYNCER_PUBLIC_URL>/setup` and use it to create the admin. A new token is made at every start until then. To pick it yourself, set `SYNCER_SETUP_TOKEN` (at least 20 characters). Once the admin exists, `/setup` is gone. With an `http://` address the session cookie goes without the Secure flag, so put the server behind an HTTPS proxy before you use it over the internet.
+
 ## Design
 
 [docs/design.md](docs/design.md) has the decisions, the API, the storage layout, the threat model and the build plan. [docs/mock.html](docs/mock.html) has the diagrams and the UI mock (open it in a browser).
