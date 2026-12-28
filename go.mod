@@ -2,6 +2,8 @@ module github.com/ApolloF/syncer-server
 
 go 1.26.0
 
+toolchain go1.27.5
+
 require (
 	golang.org/x/crypto v0.59.0
 	modernc.org/sqlite v1.64.0
